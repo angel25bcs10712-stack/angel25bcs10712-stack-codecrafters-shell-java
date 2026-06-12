@@ -2,11 +2,22 @@ import java.util.Scanner;
 
 public class Main {
     public static void main(String[] args) throws Exception {
-        System.out.print("$ ");
+        Scanner scanner = new Scanner(System.in);
 
-        Scanner sc = new Scanner(System.in);
-        String cmd = sc.nextLine();
+        // Continuous loop to handle multiple consecutive commands
+        while (true) {
+            System.out.print("$ ");
+            System.out.flush(); // Crucial for Windows terminal synchronization
 
-        System.out.println(cmd + ": command not found");
+            if (!scanner.hasNextLine()) {
+                break;
+            }
+
+            String input = scanner.nextLine().trim(); // Cleans up hidden '\r' carriage returns
+
+            System.out.println(input + ": command not found");
+        }
+
+        scanner.close();
     }
 }
