@@ -14,13 +14,18 @@ public class Main {
 
             String input = scanner.nextLine().trim(); // Cleans up hidden '\r' carriage returns
 
-            // If the command is exit, terminate the shell loop immediately
+            // Handle 'exit' command
             if (input.equals("exit") || input.startsWith("exit ")) {
                 break;
+            } 
+            // Handle 'echo' command
+            else if (input.startsWith("echo ")) {
+                System.out.println(input.substring(5));
+            } 
+            // Handle invalid commands
+            else {
+                System.out.println(input + ": command not found");
             }
-
-            // Otherwise, handle it as an invalid command
-            System.out.println(input + ": command not found");
         }
 
         scanner.close();
