@@ -29,11 +29,15 @@ public class Main {
             else if (input.startsWith("echo ")) {
                 System.out.println(input.substring(5));
             } 
+            // Handle 'pwd' command
+            else if (input.equals("pwd")) {
+                System.out.println(System.getProperty("user.dir"));
+            }
             // Handle 'type' command
             else if (input.startsWith("type ")) {
                 String targetCmd = input.substring(5).trim();
                 
-                if (targetCmd.equals("echo") || targetCmd.equals("exit") || targetCmd.equals("type")) {
+                if (targetCmd.equals("echo") || targetCmd.equals("exit") || targetCmd.equals("type") || targetCmd.equals("pwd")) {
                     System.out.println(targetCmd + " is a shell builtin");
                 } else {
                     File exeFile = findInPath(targetCmd);
@@ -52,13 +56,12 @@ public class Main {
                 File exeFile = findInPath(commandName);
                 if (exeFile != null) {
                     List<String> commandArgs = new ArrayList<>();
-                    // Fix: Pass the base command name as Arg #0, not the full absolute path
                     commandArgs.add(commandName);
                     commandArgs.addAll(Arrays.asList(parts).subList(1, parts.length));
 
                     try {
                         ProcessBuilder pb = new ProcessBuilder(commandArgs);
-                        pb.inheritIO(); // Pass the output streams directly back to the tester terminal
+                        pb.inheritIO(); 
                         Process process = pb.start();
                         process.waitFor();
                     } catch (Exception e) {
