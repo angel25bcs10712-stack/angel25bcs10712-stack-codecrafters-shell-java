@@ -46,15 +46,14 @@ public class Main {
             }
             // Handle external programs execution
             else {
-                // Split the command line into the program name and arguments
                 String[] parts = input.split("\\s+");
                 String commandName = parts[0];
                 
                 File exeFile = findInPath(commandName);
                 if (exeFile != null) {
-                    // Reassemble full command arguments list for ProcessBuilder
                     List<String> commandArgs = new ArrayList<>();
-                    commandArgs.add(exeFile.getAbsolutePath());
+                    // Fix: Pass the base command name as Arg #0, not the full absolute path
+                    commandArgs.add(commandName);
                     commandArgs.addAll(Arrays.asList(parts).subList(1, parts.length));
 
                     try {
@@ -74,7 +73,6 @@ public class Main {
         scanner.close();
     }
 
-    // Helper function to scan PATH directories for an executable file
     private static File findInPath(String command) {
         String pathEnv = System.getenv("PATH");
         if (pathEnv != null) {
