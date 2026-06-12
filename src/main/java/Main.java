@@ -1,3 +1,4 @@
+import java.io.File;
 import java.util.Scanner;
 
 public class Main {
@@ -29,7 +30,26 @@ public class Main {
                 if (targetCmd.equals("echo") || targetCmd.equals("exit") || targetCmd.equals("type")) {
                     System.out.println(targetCmd + " is a shell builtin");
                 } else {
-                    System.out.println(targetCmd + ": not found");
+                    // Search for the executable in the PATH directories
+                    String pathEnv = System.getenv("PATH");
+                    boolean found = false;
+
+                    if (pathEnv != null) {
+                        // Split path using OS-agnostic pathSeparator (':' on Linux, ';' on Windows)
+                        String[] directories = pathEnv.split(File.pathSeparator);
+                        for (String dir : directories) {
+                            File file = new File(dir, targetCmd);
+                            if (file.exists() && file.isFile() && file.canExecute()) {
+                                System.out.println(targetCmd + " is " + file.getAbsolutePath());
+                                found = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (!found) {
+                        System.out.println(targetCmd + ": not found");
+                    }
                 }
             }
             // Handle invalid commands
