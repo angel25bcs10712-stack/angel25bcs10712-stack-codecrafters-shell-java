@@ -18,6 +18,7 @@ public class Main {
             System.setOut(originalOut);
             System.out.print("$ ");
             
+            // Gracefully exit the loop if the tester closes stdin (EOF)
             if (!scanner.hasNextLine()) {
                 break;
             }
@@ -70,6 +71,7 @@ public class Main {
             try {
                 switch (command) {
                     case "exit":
+                        if (fileOutStream != null) fileOutStream.close();
                         System.exit(0);
                         break;
 
@@ -103,7 +105,7 @@ public class Main {
                         break;
                 }
             } catch (Exception e) {
-                // Ignore gracefully
+                // Keep the shell alive on errors
             } finally {
                 if (fileOutStream != null) {
                     fileOutStream.close();
@@ -262,7 +264,6 @@ public class Main {
             if (path.isEmpty()) continue;
             File dir = new File(path);
             if (dir.exists() && dir.isDirectory()) {
-                // Safeguard against path-mangling by validating exact filename match inside the directory list
                 String[] files = dir.list();
                 if (files != null) {
                     for (String f : files) {
