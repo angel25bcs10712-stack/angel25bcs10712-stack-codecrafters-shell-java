@@ -17,17 +17,14 @@ public class Main {
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null) return null;
 
-        // Strictly split by the Linux path separator colon
         String[] dirs = pathEnv.split(":");
         for (String dir : dirs) {
             if (dir == null || dir.isEmpty()) continue;
             
-            // Normalize path layout for safety
             String cleanDir = dir.replace("\\", "/");
             String checkPath = cleanDir.endsWith("/") ? cleanDir + cmd : cleanDir + "/" + cmd;
             
             File f = new File(checkPath);
-            // Must be an actual file to count as a match
             if (f.exists() && f.isFile()) {
                 return checkPath;
             }
@@ -116,8 +113,7 @@ public class Main {
         PrintStream origOut = System.out;
         
         while (true) {
-            System.setOut(origOut);
-            System.out.print("$ ");
+            origOut.print("$ ");
             if (!scanner.hasNextLine()) break;
             
             String input = scanner.nextLine();
@@ -129,43 +125,44 @@ public class Main {
             if (parts.isEmpty()) continue;
             
             String command = parts.get(0);
-            PrintStream redirectedOut = null;
+            PrintStream out = origOut;
+            FileOutputStream fos = null;
 
             if (stdoutRedirect[0] != null) {
                 File targetFile = stdoutRedirect[0].startsWith("/") ? new File(stdoutRedirect[0]) : new File(cwd, stdoutRedirect[0]);
                 if (targetFile.getParentFile() != null) {
                     targetFile.getParentFile().mkdirs();
                 }
-                redirectedOut = new PrintStream(new FileOutputStream(targetFile, false));
-                System.setOut(redirectedOut);
+                fos = new FileOutputStream(targetFile, false);
+                out = new PrintStream(fos);
             }
 
             try {
                 if (command.equals("exit")) {
                     int code = (parts.size() > 1) ? Integer.parseInt(parts.get(1)) : 0;
-                    if (redirectedOut != null) redirectedOut.close();
+                    if (fos != null) fos.close();
                     System.exit(code);
                 }
                 if (command.equals("echo")) {
-                    System.out.println(String.join(" ", parts.subList(1, parts.size())));
+                    out.println(String.join(" ", parts.subList(1, parts.size())));
                     continue;
                 }
                 if (command.equals("type")) {
                     String target = parts.size() > 1 ? parts.get(1) : "";
                     if (BUILTINS.contains(target)) {
-                        System.out.println(target + " is a shell builtin");
+                        out.println(target + " is a shell builtin");
                     } else {
                         String path = findInPath(target);
                         if (path != null) {
-                            System.out.println(target + " is " + path);
+                            out.println(target + " is " + path);
                         } else {
-                            System.out.println(target + ": not found");
+                            out.println(target + ": not found");
                         }
                     }
                     continue;
                 }
                 if (command.equals("pwd")) {
-                    System.out.println(cwd);
+                    out.println(cwd);
                     continue;
                 }
                 if (command.equals("cd")) {
@@ -181,7 +178,7 @@ public class Main {
                     if (dir.exists() && dir.isDirectory()) {
                         cwd = dir.getAbsolutePath().replace("\\", "/");
                     } else {
-                        System.out.println("cd: " + target + ": No such file or directory");
+                        out.println("cd: " + target + ": No such file or directory");
                     }
                     continue;
                 }
@@ -209,14 +206,14 @@ public class Main {
                     Process process = pb.start();
                     process.waitFor();
                 } else {
-                    System.out.println(command + ": command not found");
+                    out.println(command + ": command not found");
                 }
             } catch (Exception e) {
-                // Ignore runtime errors to keep loop alive
+                // Ignore runtime errors
             } finally {
-                if (redirectedOut != null) {
-                    redirectedOut.flush();
-                    redirectedOut.close();
+                if (fos != null) {
+                    out.flush();
+                    fos.close();
                 }
             }
         }
