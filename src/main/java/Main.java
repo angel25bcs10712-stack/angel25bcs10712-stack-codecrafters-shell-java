@@ -97,14 +97,16 @@ public class Main {
                     default:
                         String executablePath = findInPath(command);
                         if (executablePath != null) {
-                            runExternalProgram(executablePath, commandArgs, redirectIndex != -1, redirectFile);
+                            // Fix: Pass the literal command to match Arg #0 expectations if found via PATH lookup
+                            String runCmd = (command.startsWith("/") || command.startsWith(".")) ? executablePath : command;
+                            runExternalProgram(runCmd, commandArgs, redirectIndex != -1, redirectFile);
                         } else {
                             System.out.println(command + ": command not found");
                         }
                         break;
                 }
             } catch (Exception e) {
-                // Ignore gracefully
+                // Keep shell alive
             } finally {
                 if (fileOutStream != null) {
                     fileOutStream.close();
@@ -262,7 +264,6 @@ public class Main {
         for (String path : paths) {
             if (path.isEmpty()) continue;
             
-            // Clean up backslashes in system directory paths ONLY
             String cleanDir = path.replace("\\", "/");
             File dir = new File(cleanDir);
             
@@ -271,7 +272,6 @@ public class Main {
                 if (files != null) {
                     for (String f : files) {
                         if (f.equals(command)) {
-                            // Combine cleanly without replacing characters inside the command filename itself
                             return cleanDir.endsWith("/") ? cleanDir + command : cleanDir + "/" + command;
                         }
                     }
@@ -281,10 +281,10 @@ public class Main {
         return null;
     }
 
-    private static void runExternalProgram(String executablePath, List<String> fullArgs, boolean redirect, String redirectFile) {
+    private static void runExternalProgram(String executableCommand, List<String> fullArgs, boolean redirect, String redirectFile) {
         try {
             List<String> commandList = new ArrayList<>();
-            commandList.add(executablePath);
+            commandList.add(executableCommand);
             for (int i = 1; i < fullArgs.size(); i++) {
                 commandList.add(fullArgs.get(i));
             }
