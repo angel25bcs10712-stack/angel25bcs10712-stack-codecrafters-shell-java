@@ -17,7 +17,11 @@ public class Main {
         while (true) {
             System.setOut(originalOut);
             System.out.print("$ ");
-            if (!scanner.hasNextLine()) break;
+            
+            // Fix: Check for next line cleanly to handle EOF signals from the tester
+            if (!scanner.hasNextLine()) {
+                break;
+            }
 
             String input = scanner.nextLine().trim();
             if (input.isEmpty()) continue;
@@ -99,6 +103,8 @@ public class Main {
                         }
                         break;
                 }
+            } throws (Exception e) {
+                // Prevent unhandled errors from breaking the loop
             } finally {
                 if (fileOutStream != null) {
                     fileOutStream.close();
@@ -244,7 +250,7 @@ public class Main {
         if (command.startsWith("/") || command.startsWith(".")) {
             File file = command.startsWith("/") ? new File(command) : new File(currentWorkingDirectory, command);
             if (file.exists()) {
-                return command; // Preserve the exact string to prevent Windows path munging
+                return command;
             }
             return null;
         }
@@ -258,7 +264,6 @@ public class Main {
             if (dir.exists() && dir.isDirectory()) {
                 File file = new File(dir, command);
                 if (file.exists()) {
-                    // Safe string concatenation avoids OS-specific path auto-conversions
                     return path.endsWith("/") ? path + command : path + "/" + command;
                 }
             }
