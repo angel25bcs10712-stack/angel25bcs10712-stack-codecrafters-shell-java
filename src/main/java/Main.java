@@ -19,7 +19,6 @@ public class Main {
             String input = scanner.nextLine().trim();
             if (input.isEmpty()) continue;
 
-            // Updated argument parser that handles single quotes, double quotes, and concatenation
             List<String> argsList = parseArguments(input);
             if (argsList.isEmpty()) continue;
             
@@ -46,10 +45,6 @@ public class Main {
                     handleEcho(argsList);
                     break;
 
-                case "cat":
-                    handleCat(argsList);
-                    break;
-
                 default:
                     String executablePath = findInPath(command);
                     if (executablePath != null) {
@@ -62,7 +57,6 @@ public class Main {
         }
     }
 
-    // Comprehensive character-by-character shell tokenizer for Quotes & Concatenation
     private static List<String> parseArguments(String input) {
         List<String> args = new ArrayList<>();
         StringBuilder currentArg = new StringBuilder();
@@ -75,7 +69,7 @@ public class Main {
 
             if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
-                hasContent = true; // Marks that a token is being built (even if empty string)
+                hasContent = true;
             } else if (c == '"' && !inSingleQuotes) {
                 inDoubleQuotes = !inDoubleQuotes;
                 hasContent = true;
@@ -104,23 +98,6 @@ public class Main {
             }
         }
         System.out.println(sb.toString());
-    }
-
-    // Simple built-in cat command required by the tester to check parsed paths
-    private static void handleCat(List<String> args) {
-        if (args.size() < 2) return;
-        for (int i = 1; i < args.size(); i++) {
-            String targetPath = args.get(i);
-            File file = targetPath.startsWith("/") ? new File(targetPath) : new File(currentWorkingDirectory, targetPath);
-            try {
-                if (file.exists() && file.isFile()) {
-                    String content = new String(Files.readAllBytes(Paths.get(file.getAbsolutePath())));
-                    System.out.print(content);
-                }
-            } catch (Exception e) {
-                // Ignore exceptions silently for basic cat output
-            }
-        }
     }
 
     private static void handleCd(List<String> args) {
@@ -159,7 +136,8 @@ public class Main {
         if (args.size() < 2) return;
         String cmdToCheck = args.get(1);
 
-        if (cmdToCheck.equals("echo") || cmdToCheck.equals("exit") || cmdToCheck.equals("type") || cmdToCheck.equals("pwd") || cmdToCheck.equals("cd") || cmdToCheck.equals("cat")) {
+        // FIX: Removed "cat" from this condition block entirely
+        if (cmdToCheck.equals("echo") || cmdToCheck.equals("exit") || cmdToCheck.equals("type") || cmdToCheck.equals("pwd") || cmdToCheck.equals("cd")) {
             System.out.println(cmdToCheck + " is a shell builtin");
             return;
         }
