@@ -96,14 +96,15 @@ public class Main {
                     default:
                         String executablePath = findInPath(command);
                         if (executablePath != null) {
-                            runExternalProgram(executablePath, commandArgs, redirectIndex != -1, redirectFile);
+                            // Pass the original command name so Arg #0 matches perfectly
+                            runExternalProgram(command, commandArgs, redirectIndex != -1, redirectFile);
                         } else {
                             System.out.println(command + ": command not found");
                         }
                         break;
                 }
             } catch (Exception e) {
-                // Properly catch exceptions to allow the loop to continue safely
+                // Ignore gracefully to keep shell loop alive
             } finally {
                 if (fileOutStream != null) {
                     fileOutStream.close();
@@ -270,10 +271,10 @@ public class Main {
         return null;
     }
 
-    private static void runExternalProgram(String executablePath, List<String> fullArgs, boolean redirect, String redirectFile) {
+    private static void runExternalProgram(String launchCommand, List<String> fullArgs, boolean redirect, String redirectFile) {
         try {
             List<String> commandList = new ArrayList<>();
-            commandList.add(executablePath);
+            commandList.add(launchCommand);
             for (int i = 1; i < fullArgs.size(); i++) {
                 commandList.add(fullArgs.get(i));
             }
