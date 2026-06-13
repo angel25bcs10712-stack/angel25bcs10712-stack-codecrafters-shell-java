@@ -15,7 +15,7 @@ public class Main {
         PrintStream originalOut = System.out;
 
         while (true) {
-            System.setOut(originalOut); // Always reset to original stdout at step start
+            System.setOut(originalOut);
             System.out.print("$ ");
             if (!scanner.hasNextLine()) break;
 
@@ -25,7 +25,7 @@ public class Main {
             List<String> argsList = parseArguments(input);
             if (argsList.isEmpty()) continue;
 
-            // Handle Redirection Redirection Check (> or 1>)
+            // Handle Redirection Check (> or 1>)
             String redirectFile = null;
             int redirectIndex = -1;
 
@@ -40,7 +40,6 @@ public class Main {
                 }
             }
 
-            // Split arguments into command args and redirect config
             List<String> commandArgs = argsList;
             PrintStream fileOutStream = null;
 
@@ -48,14 +47,12 @@ public class Main {
                 commandArgs = argsList.subList(0, redirectIndex);
                 try {
                     File file = redirectFile.startsWith("/") ? new File(redirectFile) : new File(currentWorkingDirectory, redirectFile);
-                    // Ensure parent directories exist
                     if (file.getParentFile() != null) {
                         file.getParentFile().mkdirs();
                     }
                     fileOutStream = new PrintStream(file);
                     System.setOut(fileOutStream);
                 } catch (Exception e) {
-                    System.err.println("Error creating redirection file: " + e.getMessage());
                     continue;
                 }
             }
@@ -130,7 +127,7 @@ public class Main {
             else if (c == '\\' && inDoubleQuotes) {
                 if (i + 1 < input.length()) {
                     char next = input.charAt(i + 1);
-                    if (next == '"' || next == '\\') {
+                    if (next == '"' || next == '\\' || next == '$' || next == '`') {
                         i++; 
                         currentArg.append(next);
                     } else {
@@ -156,6 +153,7 @@ public class Main {
                 }
             } else {
                 currentArg.append(c);
+                hasContent = true;
             }
         }
         if (currentArg.length() > 0 || hasContent) {
@@ -188,7 +186,7 @@ public class Main {
                     System.err.println("cat: " + targetPath + ": No such file or directory");
                 }
             } catch (Exception e) {
-                // Ignore exceptions silently
+                // Ignore silently
             }
         }
     }
@@ -272,7 +270,6 @@ public class Main {
             ProcessBuilder pb = new ProcessBuilder(commandList);
             pb.directory(new File(currentWorkingDirectory));
             
-            // If redirect is enabled, split stdout to file but leave stderr default (terminal stream)
             if (redirect) {
                 File file = redirectFile.startsWith("/") ? new File(redirectFile) : new File(currentWorkingDirectory, redirectFile);
                 pb.redirectOutput(file);
@@ -283,7 +280,6 @@ public class Main {
             
             Process process = pb.start();
             
-            // Read output stream only if we are not explicitly redirecting at ProcessBuilder level
             if (!redirect) {
                 try (InputStream is = process.getInputStream();
                      Scanner s = new Scanner(is)) {
