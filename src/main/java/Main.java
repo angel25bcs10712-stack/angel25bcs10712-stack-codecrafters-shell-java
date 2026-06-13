@@ -40,7 +40,6 @@ public class Main {
                 default:
                     String executablePath = findInPath(command);
                     if (executablePath != null) {
-                        // Pass the base command name down so Arg #0 matches perfectly
                         runExternalProgram(command, argsList);
                     } else {
                         System.out.println(command + ": command not found");
@@ -87,7 +86,8 @@ public class Main {
         String[] paths = pathEnv.split(":");
         for (String path : paths) {
             File file = new File(path, command);
-            if (file.exists() && file.isFile()) {
+            // FIX: Added file.canExecute() so we skip non-executable files matching the target name
+            if (file.exists() && file.isFile() && file.canExecute()) {
                 return file.getAbsolutePath().replace("\\", "/");
             }
         }
@@ -97,7 +97,6 @@ public class Main {
     private static void runExternalProgram(String commandName, String[] fullArgs) {
         try {
             List<String> commandList = new ArrayList<>();
-            // Fix: Use the base command name (e.g. custom_exe_5322) so the program receives it as Arg #0
             commandList.add(commandName);
             for (int i = 1; i < fullArgs.length; i++) {
                 commandList.add(fullArgs[i]);
