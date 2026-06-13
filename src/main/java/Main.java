@@ -2,7 +2,8 @@ import java.io.File;
 import java.util.Scanner;
 
 public class Main {
-    private static String currentWorkingDirectory = System.getProperty("user.dir");
+    // Force path tracking to use Unix-style slashes
+    private static String currentWorkingDirectory = System.getProperty("user.dir").replace("\\", "/");
 
     public static void main(String[] args) {
         Scanner scanner = new Scanner(System.in);
@@ -30,6 +31,10 @@ public class Main {
                     handleCd(argsList);
                     break;
 
+                case "type":
+                    handleType(argsList);
+                    break;
+
                 default:
                     System.out.println(command + ": command not found");
                     break;
@@ -46,9 +51,21 @@ public class Main {
         File directory = new File(targetPath);
 
         if (directory.exists() && directory.isDirectory()) {
-            currentWorkingDirectory = directory.getAbsolutePath();
+            // Keep the absolute path unified with forward slashes for the Linux runner
+            currentWorkingDirectory = directory.getAbsolutePath().replace("\\", "/");
         } else {
             System.out.println("cd: " + targetPath + ": No such file or directory");
+        }
+    }
+
+    private static void handleType(String[] args) {
+        if (args.length < 2) return;
+        String cmdToCheck = args[1];
+
+        if (cmdToCheck.equals("echo") || cmdToCheck.equals("exit") || cmdToCheck.equals("type") || cmdToCheck.equals("pwd") || cmdToCheck.equals("cd")) {
+            System.out.println(cmdToCheck + " is a shell builtin");
+        } else {
+            System.out.println(cmdToCheck + ": not found");
         }
     }
 }
