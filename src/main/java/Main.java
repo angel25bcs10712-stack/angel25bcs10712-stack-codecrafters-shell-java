@@ -17,16 +17,16 @@ public class Main {
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null) return null;
 
-        // Automatically handles both Linux colons (:) and Windows semicolons (;)
-        String[] dirs = pathEnv.split(File.pathSeparator);
+        // Explicitly split by colon for the remote Linux test container environment
+        String[] dirs = pathEnv.split(":");
         for (String dir : dirs) {
-            if (dir.isEmpty()) continue;
+            if (dir == null || dir.trim().isEmpty()) continue;
             
-            String cleanDir = dir.replace("\\", "/");
+            String cleanDir = dir.trim().replace("\\", "/");
             String checkPath = cleanDir.endsWith("/") ? cleanDir + cmd : cleanDir + "/" + cmd;
             
             File f = new File(checkPath);
-            if (f.exists()) {
+            if (f.exists() && f.isFile()) {
                 return checkPath;
             }
         }
@@ -210,7 +210,7 @@ public class Main {
                     System.out.println(command + ": command not found");
                 }
             } catch (Exception e) {
-                // Ignore gracefully
+                // Ignore errors
             } finally {
                 if (redirectedOut != null) {
                     redirectedOut.flush();
