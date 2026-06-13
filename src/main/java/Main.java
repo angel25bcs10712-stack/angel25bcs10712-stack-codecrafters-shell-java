@@ -12,27 +12,22 @@ public class Main {
 
     static String findInPath(String cmd) {
         if (cmd.startsWith("/") || cmd.startsWith(".")) {
-            File f = cmd.startsWith("/") ? new File(cmd) : new File(cwd, cmd);
-            if (f.exists()) return f.getAbsolutePath().replace("\\", "/");
-            return null;
+            return cmd;
         }
-
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null) return null;
-        
-        for (String dir : pathEnv.split(":")) {
+
+        // Automatically handles both Linux colons (:) and Windows semicolons (;)
+        String[] dirs = pathEnv.split(File.pathSeparator);
+        for (String dir : dirs) {
             if (dir.isEmpty()) continue;
+            
             String cleanDir = dir.replace("\\", "/");
-            File d = new File(cleanDir);
-            if (d.exists() && d.isDirectory()) {
-                String[] files = d.list();
-                if (files != null) {
-                    for (String f : files) {
-                        if (f.equals(cmd)) {
-                            return cleanDir.endsWith("/") ? cleanDir + cmd : cleanDir + "/" + cmd;
-                        }
-                    }
-                }
+            String checkPath = cleanDir.endsWith("/") ? cleanDir + cmd : cleanDir + "/" + cmd;
+            
+            File f = new File(checkPath);
+            if (f.exists()) {
+                return checkPath;
             }
         }
         return null;
@@ -191,9 +186,8 @@ public class Main {
                 
                 String execPath = findInPath(command);
                 if (execPath != null) {
-                    // Match Expected Arg #0 program name parameters perfectly
                     List<String> execArgs = new ArrayList<>();
-                    execArgs.add((command.startsWith("/") || command.startsWith(".")) ? execPath : command);
+                    execArgs.add(command);
                     for (int j = 1; j < parts.size(); j++) {
                         execArgs.add(parts.get(j));
                     }
@@ -216,7 +210,7 @@ public class Main {
                     System.out.println(command + ": command not found");
                 }
             } catch (Exception e) {
-                // Prevent loop panic breaks
+                // Ignore gracefully
             } finally {
                 if (redirectedOut != null) {
                     redirectedOut.flush();
