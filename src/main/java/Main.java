@@ -38,10 +38,10 @@ public class Main {
                     break;
 
                 default:
-                    // If it's not a builtin, check if it's an external executable in the PATH
                     String executablePath = findInPath(command);
                     if (executablePath != null) {
-                        runExternalProgram(executablePath, argsList);
+                        // Pass the base command name down so Arg #0 matches perfectly
+                        runExternalProgram(command, argsList);
                     } else {
                         System.out.println(command + ": command not found");
                     }
@@ -80,12 +80,10 @@ public class Main {
         }
     }
 
-    // Helper method to look up a command inside the system PATH environment variable
     private static String findInPath(String command) {
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null) return null;
 
-        // CodeCrafters runners use standard colon (:) dividers on Linux
         String[] paths = pathEnv.split(":");
         for (String path : paths) {
             File file = new File(path, command);
@@ -96,22 +94,21 @@ public class Main {
         return null;
     }
 
-    // Helper method to spawn a process and stream its output back to the terminal
-    private static void runExternalProgram(String executable, String[] fullArgs) {
+    private static void runExternalProgram(String commandName, String[] fullArgs) {
         try {
             List<String> commandList = new ArrayList<>();
-            commandList.add(executable);
+            // Fix: Use the base command name (e.g. custom_exe_5322) so the program receives it as Arg #0
+            commandList.add(commandName);
             for (int i = 1; i < fullArgs.length; i++) {
                 commandList.add(fullArgs[i]);
             }
 
             ProcessBuilder pb = new ProcessBuilder(commandList);
             pb.directory(new File(currentWorkingDirectory));
-            pb.redirectErrorStream(true); // Combine stdout and stderr
+            pb.redirectErrorStream(true);
             
             Process process = pb.start();
             
-            // Read and print the program's output back to our shell terminal
             try (InputStream is = process.getInputStream();
                  Scanner s = new Scanner(is)) {
                 while (s.hasNextLine()) {
