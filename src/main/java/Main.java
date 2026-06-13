@@ -241,9 +241,9 @@ public class Main {
     }
 
     private static String findInPath(String command) {
-        if (command.startsWith("/")) {
-            File file = new File(command);
-            if (file.exists() && file.isFile() && file.canExecute()) {
+        if (command.startsWith("/") || command.startsWith(".")) {
+            File file = command.startsWith("/") ? new File(command) : new File(currentWorkingDirectory, command);
+            if (file.exists() && file.canExecute()) {
                 return file.getAbsolutePath().replace("\\", "/");
             }
             return null;
@@ -255,7 +255,7 @@ public class Main {
         String[] paths = pathEnv.split(":");
         for (String path : paths) {
             File file = new File(path, command);
-            if (file.exists() && file.isFile() && file.canExecute()) {
+            if (file.exists() && file.canExecute()) {
                 return file.getAbsolutePath().replace("\\", "/");
             }
         }
@@ -264,8 +264,11 @@ public class Main {
 
     private static void runExternalProgram(String executablePath, List<String> fullArgs, boolean redirect, String redirectFile) {
         try {
-            List<String> commandList = new ArrayList<>(fullArgs);
-            commandList.set(0, executablePath);
+            List<String> commandList = new ArrayList<>();
+            commandList.add(executablePath);
+            for (int i = 1; i < fullArgs.size(); i++) {
+                commandList.add(fullArgs.get(i));
+            }
 
             ProcessBuilder pb = new ProcessBuilder(commandList);
             pb.directory(new File(currentWorkingDirectory));
