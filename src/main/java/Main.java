@@ -53,11 +53,26 @@ public class Main {
         if (args.length < 2) return;
 
         String targetPath = args[1];
-        File directory = new File(targetPath);
+        File directory;
 
-        if (directory.exists() && directory.isDirectory()) {
-            currentWorkingDirectory = directory.getAbsolutePath().replace("\\", "/");
+        // Check if the path is absolute or relative
+        if (targetPath.startsWith("/")) {
+            directory = new File(targetPath);
         } else {
+            // Resolve relative paths (like ., .., or subdirectories) against our tracked CWD
+            directory = new File(currentWorkingDirectory, targetPath);
+        }
+
+        try {
+            // getCanonicalFile() automatically resolves and flattens '.' and '..' navigation syntax cleanly
+            File canonicalDir = directory.getCanonicalFile();
+            
+            if (canonicalDir.exists() && canonicalDir.isDirectory()) {
+                currentWorkingDirectory = canonicalDir.getAbsolutePath().replace("\\", "/");
+            } else {
+                System.out.println("cd: " + targetPath + ": No such file or directory");
+            }
+        } catch (Exception e) {
             System.out.println("cd: " + targetPath + ": No such file or directory");
         }
     }
@@ -86,7 +101,6 @@ public class Main {
         String[] paths = pathEnv.split(":");
         for (String path : paths) {
             File file = new File(path, command);
-            // FIX: Added file.canExecute() so we skip non-executable files matching the target name
             if (file.exists() && file.isFile() && file.canExecute()) {
                 return file.getAbsolutePath().replace("\\", "/");
             }
