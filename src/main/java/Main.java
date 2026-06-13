@@ -17,15 +17,17 @@ public class Main {
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null) return null;
 
-        // Explicitly split by colon for the remote Linux test container environment
+        // Strictly split by the Linux path separator colon
         String[] dirs = pathEnv.split(":");
         for (String dir : dirs) {
-            if (dir == null || dir.trim().isEmpty()) continue;
+            if (dir == null || dir.isEmpty()) continue;
             
-            String cleanDir = dir.trim().replace("\\", "/");
+            // Normalize path layout for safety
+            String cleanDir = dir.replace("\\", "/");
             String checkPath = cleanDir.endsWith("/") ? cleanDir + cmd : cleanDir + "/" + cmd;
             
             File f = new File(checkPath);
+            // Must be an actual file to count as a match
             if (f.exists() && f.isFile()) {
                 return checkPath;
             }
@@ -210,7 +212,7 @@ public class Main {
                     System.out.println(command + ": command not found");
                 }
             } catch (Exception e) {
-                // Ignore errors
+                // Ignore runtime errors to keep loop alive
             } finally {
                 if (redirectedOut != null) {
                     redirectedOut.flush();
