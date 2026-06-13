@@ -1,5 +1,6 @@
 import java.io.File;
 import java.io.InputStream;
+import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Scanner;
@@ -11,8 +12,10 @@ public class Main {
 
     public static void main(String[] args) {
         Scanner scanner = new Scanner(System.in);
+        PrintStream originalOut = System.out;
 
         while (true) {
+            System.setOut(originalOut); // Always reset to original stdout at step start
             System.out.print("$ ");
             if (!scanner.hasNextLine()) break;
 
@@ -21,47 +24,92 @@ public class Main {
 
             List<String> argsList = parseArguments(input);
             if (argsList.isEmpty()) continue;
-            
-            String command = argsList.get(0);
 
-            switch (command) {
-                case "exit":
-                    System.exit(0);
-                    break;
+            // Handle Redirection Redirection Check (> or 1>)
+            String redirectFile = null;
+            int redirectIndex = -1;
 
-                case "pwd":
-                    System.out.println(currentWorkingDirectory);
-                    break;
-
-                case "cd":
-                    handleCd(argsList);
-                    break;
-
-                case "type":
-                    handleType(argsList);
-                    break;
-
-                case "echo":
-                    handleEcho(argsList);
-                    break;
-
-                case "cat":
-                    handleCat(argsList);
-                    break;
-
-                default:
-                    String executablePath = findInPath(command);
-                    if (executablePath != null) {
-                        runExternalProgram(command, argsList);
-                    } else {
-                        System.out.println(command + ": command not found");
+            for (int i = 0; i < argsList.size(); i++) {
+                String arg = argsList.get(i);
+                if (arg.equals(">") || arg.equals("1>")) {
+                    if (i + 1 < argsList.size()) {
+                        redirectFile = argsList.get(i + 1);
+                        redirectIndex = i;
+                        break;
                     }
-                    break;
+                }
+            }
+
+            // Split arguments into command args and redirect config
+            List<String> commandArgs = argsList;
+            PrintStream fileOutStream = null;
+
+            if (redirectIndex != -1) {
+                commandArgs = argsList.subList(0, redirectIndex);
+                try {
+                    File file = redirectFile.startsWith("/") ? new File(redirectFile) : new File(currentWorkingDirectory, redirectFile);
+                    // Ensure parent directories exist
+                    if (file.getParentFile() != null) {
+                        file.getParentFile().mkdirs();
+                    }
+                    fileOutStream = new PrintStream(file);
+                    System.setOut(fileOutStream);
+                } catch (Exception e) {
+                    System.err.println("Error creating redirection file: " + e.getMessage());
+                    continue;
+                }
+            }
+
+            if (commandArgs.isEmpty()) {
+                if (fileOutStream != null) fileOutStream.close();
+                continue;
+            }
+
+            String command = commandArgs.get(0);
+
+            try {
+                switch (command) {
+                    case "exit":
+                        System.exit(0);
+                        break;
+
+                    case "pwd":
+                        System.out.println(currentWorkingDirectory);
+                        break;
+
+                    case "cd":
+                        handleCd(commandArgs);
+                        break;
+
+                    case "type":
+                        handleType(commandArgs);
+                        break;
+
+                    case "echo":
+                        handleEcho(commandArgs);
+                        break;
+
+                    case "cat":
+                        handleCat(commandArgs);
+                        break;
+
+                    default:
+                        String executablePath = findInPath(command);
+                        if (executablePath != null) {
+                            runExternalProgram(executablePath, commandArgs, redirectIndex != -1, redirectFile);
+                        } else {
+                            System.out.println(command + ": command not found");
+                        }
+                        break;
+                }
+            } finally {
+                if (fileOutStream != null) {
+                    fileOutStream.close();
+                }
             }
         }
     }
 
-    // Tokenizer updated to parse backslashes correctly inside double quotes
     private static List<String> parseArguments(String input) {
         List<String> args = new ArrayList<>();
         StringBuilder currentArg = new StringBuilder();
@@ -72,7 +120,6 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            // 1. Handle backslash escape outside any quotes
             if (c == '\\' && !inSingleQuotes && !inDoubleQuotes) {
                 if (i + 1 < input.length()) {
                     i++; 
@@ -80,16 +127,13 @@ public class Main {
                     hasContent = true;
                 }
             } 
-            // 2. Handle backslash escape inside double quotes
             else if (c == '\\' && inDoubleQuotes) {
                 if (i + 1 < input.length()) {
                     char next = input.charAt(i + 1);
-                    // Only escape if followed by " or \ (per stage specs)
                     if (next == '"' || next == '\\') {
-                        i++; // Skip backslash
+                        i++; 
                         currentArg.append(next);
                     } else {
-                        // Treat backslash literally if it's not escaping a special character
                         currentArg.append(c);
                     }
                     hasContent = true;
@@ -140,6 +184,8 @@ public class Main {
                 if (file.exists() && file.isFile()) {
                     String content = new String(Files.readAllBytes(Paths.get(file.getAbsolutePath())));
                     System.out.print(content);
+                } else {
+                    System.err.println("cat: " + targetPath + ": No such file or directory");
                 }
             } catch (Exception e) {
                 // Ignore exceptions silently
@@ -197,6 +243,14 @@ public class Main {
     }
 
     private static String findInPath(String command) {
+        if (command.startsWith("/")) {
+            File file = new File(command);
+            if (file.exists() && file.isFile() && file.canExecute()) {
+                return file.getAbsolutePath().replace("\\", "/");
+            }
+            return null;
+        }
+
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null) return null;
 
@@ -210,18 +264,32 @@ public class Main {
         return null;
     }
 
-    private static void runExternalProgram(String commandName, List<String> fullArgs) {
+    private static void runExternalProgram(String executablePath, List<String> fullArgs, boolean redirect, String redirectFile) {
         try {
-            ProcessBuilder pb = new ProcessBuilder(fullArgs);
+            List<String> commandList = new ArrayList<>(fullArgs);
+            commandList.set(0, executablePath);
+
+            ProcessBuilder pb = new ProcessBuilder(commandList);
             pb.directory(new File(currentWorkingDirectory));
-            pb.redirectErrorStream(true);
+            
+            // If redirect is enabled, split stdout to file but leave stderr default (terminal stream)
+            if (redirect) {
+                File file = redirectFile.startsWith("/") ? new File(redirectFile) : new File(currentWorkingDirectory, redirectFile);
+                pb.redirectOutput(file);
+                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+            } else {
+                pb.redirectErrorStream(true);
+            }
             
             Process process = pb.start();
             
-            try (InputStream is = process.getInputStream();
-                 Scanner s = new Scanner(is)) {
-                while (s.hasNextLine()) {
-                    System.out.println(s.nextLine());
+            // Read output stream only if we are not explicitly redirecting at ProcessBuilder level
+            if (!redirect) {
+                try (InputStream is = process.getInputStream();
+                     Scanner s = new Scanner(is)) {
+                    while (s.hasNextLine()) {
+                        System.out.println(s.nextLine());
+                    }
                 }
             }
             process.waitFor();
