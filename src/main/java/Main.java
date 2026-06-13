@@ -243,8 +243,8 @@ public class Main {
     private static String findInPath(String command) {
         if (command.startsWith("/") || command.startsWith(".")) {
             File file = command.startsWith("/") ? new File(command) : new File(currentWorkingDirectory, command);
-            if (file.exists() && file.canExecute()) {
-                return file.getAbsolutePath().replace("\\", "/");
+            if (file.exists()) {
+                return command; // Preserve the exact string to prevent Windows path munging
             }
             return null;
         }
@@ -256,10 +256,10 @@ public class Main {
         for (String path : paths) {
             File dir = new File(path);
             if (dir.exists() && dir.isDirectory()) {
-                // Check exact file string matching inside the folder directory map
                 File file = new File(dir, command);
-                if (file.exists() && file.canExecute()) {
-                    return file.getAbsolutePath().replace("\\", "/");
+                if (file.exists()) {
+                    // Safe string concatenation avoids OS-specific path auto-conversions
+                    return path.endsWith("/") ? path + command : path + "/" + command;
                 }
             }
         }
