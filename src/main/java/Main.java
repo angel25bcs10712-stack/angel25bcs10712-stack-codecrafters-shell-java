@@ -17,8 +17,11 @@ public class Main {
             String input = scanner.nextLine().trim();
             if (input.isEmpty()) continue;
 
-            String[] argsList = input.split("\\s+");
-            String command = argsList[0];
+            // Use the advanced parser to respect single quotes
+            List<String> argsList = parseArguments(input);
+            if (argsList.isEmpty()) continue;
+            
+            String command = argsList.get(0);
 
             switch (command) {
                 case "exit":
@@ -37,6 +40,10 @@ public class Main {
                     handleType(argsList);
                     break;
 
+                case "echo":
+                    handleEcho(argsList);
+                    break;
+
                 default:
                     String executablePath = findInPath(command);
                     if (executablePath != null) {
@@ -49,13 +56,52 @@ public class Main {
         }
     }
 
-    private static void handleCd(String[] args) {
-        if (args.length < 2) return;
+    // Custom character-by-character shell tokenizer
+    private static List<String> parseArguments(String input) {
+        List<String> args = new ArrayList<>();
+        StringBuilder currentArg = new StringBuilder();
+        boolean inSingleQuotes = false;
+        boolean hasContent = false;
 
-        String targetPath = args[1];
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+
+            if (c == '\'') {
+                inSingleQuotes = !inSingleQuotes;
+                hasContent = true; // explicitly note quotes (even empty ones '' count as content)
+            } else if (Character.isWhitespace(c) && !inSingleQuotes) {
+                if (currentArg.length() > 0 || hasContent) {
+                    args.add(currentArg.toString());
+                    currentArg.setLength(0);
+                    hasContent = false;
+                }
+            } else {
+                currentArg.append(c);
+            }
+        }
+        if (currentArg.length() > 0 || hasContent) {
+            args.add(currentArg.toString());
+        }
+        return args;
+    }
+
+    private static void handleEcho(List<String> args) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 1; i < args.size(); i++) {
+            sb.append(args.get(i));
+            if (i < args.size() - 1) {
+                sb.append(" ");
+            }
+        }
+        System.out.println(sb.toString());
+    }
+
+    private static void handleCd(List<String> args) {
+        if (args.size() < 2) return;
+
+        String targetPath = args.get(1);
         File directory;
 
-        // 1. Handle Home Directory Tilde expansion
         if (targetPath.equals("~")) {
             String homeDir = System.getenv("HOME");
             if (homeDir == null) homeDir = System.getProperty("user.home");
@@ -64,13 +110,9 @@ public class Main {
             String homeDir = System.getenv("HOME");
             if (homeDir == null) homeDir = System.getProperty("user.home");
             directory = new File(homeDir, targetPath.substring(2));
-        } 
-        // 2. Handle Absolute Paths
-        else if (targetPath.startsWith("/")) {
+        } else if (targetPath.startsWith("/")) {
             directory = new File(targetPath);
-        } 
-        // 3. Handle Relative Paths
-        else {
+        } else {
             directory = new File(currentWorkingDirectory, targetPath);
         }
 
@@ -86,9 +128,9 @@ public class Main {
         }
     }
 
-    private static void handleType(String[] args) {
-        if (args.length < 2) return;
-        String cmdToCheck = args[1];
+    private static void handleType(List<String> args) {
+        if (args.size() < 2) return;
+        String cmdToCheck = args.get(1);
 
         if (cmdToCheck.equals("echo") || cmdToCheck.equals("exit") || cmdToCheck.equals("type") || cmdToCheck.equals("pwd") || cmdToCheck.equals("cd")) {
             System.out.println(cmdToCheck + " is a shell builtin");
@@ -117,15 +159,9 @@ public class Main {
         return null;
     }
 
-    private static void runExternalProgram(String commandName, String[] fullArgs) {
+    private static void runExternalProgram(String commandName, List<String> fullArgs) {
         try {
-            List<String> commandList = new ArrayList<>();
-            commandList.add(commandName);
-            for (int i = 1; i < fullArgs.length; i++) {
-                commandList.add(fullArgs[i]);
-            }
-
-            ProcessBuilder pb = new ProcessBuilder(commandList);
+            ProcessBuilder pb = new ProcessBuilder(fullArgs);
             pb.directory(new File(currentWorkingDirectory));
             pb.redirectErrorStream(true);
             
@@ -139,7 +175,7 @@ public class Main {
             }
             process.waitFor();
         } catch (Exception e) {
-            System.out.println(fullArgs[0] + ": command not found");
+            System.out.println(fullArgs.get(0) + ": command not found");
         }
     }
 }
