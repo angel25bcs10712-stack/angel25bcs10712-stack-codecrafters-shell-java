@@ -61,7 +61,7 @@ public class Main {
         }
     }
 
-    // Tokenizer updated to handle backslash escaping outside of quotes
+    // Tokenizer updated to parse backslashes correctly inside double quotes
     private static List<String> parseArguments(String input) {
         List<String> args = new ArrayList<>();
         StringBuilder currentArg = new StringBuilder();
@@ -72,14 +72,33 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            // Handle backslash escape outside quotes
+            // 1. Handle backslash escape outside any quotes
             if (c == '\\' && !inSingleQuotes && !inDoubleQuotes) {
                 if (i + 1 < input.length()) {
-                    i++; // Skip backslash, consume next character literally
+                    i++; 
                     currentArg.append(input.charAt(i));
                     hasContent = true;
                 }
-            } else if (c == '\'' && !inDoubleQuotes) {
+            } 
+            // 2. Handle backslash escape inside double quotes
+            else if (c == '\\' && inDoubleQuotes) {
+                if (i + 1 < input.length()) {
+                    char next = input.charAt(i + 1);
+                    // Only escape if followed by " or \ (per stage specs)
+                    if (next == '"' || next == '\\') {
+                        i++; // Skip backslash
+                        currentArg.append(next);
+                    } else {
+                        // Treat backslash literally if it's not escaping a special character
+                        currentArg.append(c);
+                    }
+                    hasContent = true;
+                } else {
+                    currentArg.append(c);
+                    hasContent = true;
+                }
+            }
+            else if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
                 hasContent = true;
             } else if (c == '"' && !inSingleQuotes) {
