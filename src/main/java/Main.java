@@ -93,12 +93,14 @@ public class Main {
 
     static class RedirectInfo {
         String stdoutFile;
+        boolean stdoutAppend;
         String stderrFile;
     }
 
     static RedirectInfo extractRedirects(List<String> tokens, List<String> result) {
         RedirectInfo info = new RedirectInfo();
         info.stdoutFile = null;
+        info.stdoutAppend = false;
         info.stderrFile = null;
         result.clear();
         
@@ -107,6 +109,11 @@ public class Main {
             String t = tokens.get(i);
             if ((t.equals(">") || t.equals("1>")) && i + 1 < tokens.size()) {
                 info.stdoutFile = tokens.get(i + 1);
+                info.stdoutAppend = false;
+                i += 2;
+            } else if ((t.equals(">>") || t.equals("1>>")) && i + 1 < tokens.size()) {
+                info.stdoutFile = tokens.get(i + 1);
+                info.stdoutAppend = true;
                 i += 2;
             } else if (t.equals("2>") && i + 1 < tokens.size()) {
                 info.stderrFile = tokens.get(i + 1);
@@ -142,17 +149,15 @@ public class Main {
             PrintStream redirectedOut = null;
             PrintStream redirectedErr = null;
 
-            // Setup stdout redirection
             if (redirectInfo.stdoutFile != null) {
                 File targetFile = redirectInfo.stdoutFile.startsWith("/") ? new File(redirectInfo.stdoutFile) : new File(cwd, redirectInfo.stdoutFile);
                 if (targetFile.getParentFile() != null) {
                     targetFile.getParentFile().mkdirs();
                 }
-                redirectedOut = new PrintStream(new FileOutputStream(targetFile, false));
+                redirectedOut = new PrintStream(new FileOutputStream(targetFile, redirectInfo.stdoutAppend));
                 System.setOut(redirectedOut);
             }
 
-            // Setup stderr redirection
             if (redirectInfo.stderrFile != null) {
                 File targetFile = redirectInfo.stderrFile.startsWith("/") ? new File(redirectInfo.stderrFile) : new File(cwd, redirectInfo.stderrFile);
                 if (targetFile.getParentFile() != null) {
@@ -225,18 +230,20 @@ public class Main {
                     pb.directory(new File(cwd));
                     pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
                     
-                    // Redirect stdout if needed
                     if (redirectInfo.stdoutFile != null) {
                         File targetFile = redirectInfo.stdoutFile.startsWith("/") ? new File(redirectInfo.stdoutFile) : new File(cwd, redirectInfo.stdoutFile);
                         if (targetFile.getParentFile() != null) {
                             targetFile.getParentFile().mkdirs();
                         }
-                        pb.redirectOutput(targetFile);
+                        if (redirectInfo.stdoutAppend) {
+                            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(targetFile));
+                        } else {
+                            pb.redirectOutput(targetFile);
+                        }
                     } else {
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                     }
                     
-                    // Redirect stderr if needed
                     if (redirectInfo.stderrFile != null) {
                         File targetFile = redirectInfo.stderrFile.startsWith("/") ? new File(redirectInfo.stderrFile) : new File(cwd, redirectInfo.stderrFile);
                         if (targetFile.getParentFile() != null) {
