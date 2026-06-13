@@ -96,15 +96,14 @@ public class Main {
                     default:
                         String executablePath = findInPath(command);
                         if (executablePath != null) {
-                            // Pass the original command name so Arg #0 matches perfectly
-                            runExternalProgram(command, commandArgs, redirectIndex != -1, redirectFile);
+                            runExternalProgram(executablePath, commandArgs, redirectIndex != -1, redirectFile);
                         } else {
                             System.out.println(command + ": command not found");
                         }
                         break;
                 }
             } catch (Exception e) {
-                // Ignore gracefully to keep shell loop alive
+                // Ignore gracefully
             } finally {
                 if (fileOutStream != null) {
                     fileOutStream.close();
@@ -260,21 +259,23 @@ public class Main {
 
         String[] paths = pathEnv.split(":");
         for (String path : paths) {
+            if (path.isEmpty()) continue;
             File dir = new File(path);
             if (dir.exists() && dir.isDirectory()) {
                 File file = new File(dir, command);
                 if (file.exists()) {
-                    return path.endsWith("/") ? path + command : path + "/" + command;
+                    String fullPath = path.endsWith("/") ? path + command : path + "/" + command;
+                    return fullPath.replace("\\", "/");
                 }
             }
         }
         return null;
     }
 
-    private static void runExternalProgram(String launchCommand, List<String> fullArgs, boolean redirect, String redirectFile) {
+    private static void runExternalProgram(String executablePath, List<String> fullArgs, boolean redirect, String redirectFile) {
         try {
             List<String> commandList = new ArrayList<>();
-            commandList.add(launchCommand);
+            commandList.add(executablePath);
             for (int i = 1; i < fullArgs.size(); i++) {
                 commandList.add(fullArgs.get(i));
             }
