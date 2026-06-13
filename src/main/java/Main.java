@@ -91,29 +91,42 @@ public class Main {
         return tokens;
     }
 
-    static List<String> extractRedirects(List<String> tokens, String[] stdoutRedirect) {
-        stdoutRedirect[0] = null;
-        List<String> result = new ArrayList<>();
+    static class RedirectInfo {
+        String stdoutFile;
+        String stderrFile;
+    }
+
+    static RedirectInfo extractRedirects(List<String> tokens, List<String> result) {
+        RedirectInfo info = new RedirectInfo();
+        info.stdoutFile = null;
+        info.stderrFile = null;
+        result.clear();
+        
         int i = 0;
         while (i < tokens.size()) {
             String t = tokens.get(i);
             if ((t.equals(">") || t.equals("1>")) && i + 1 < tokens.size()) {
-                stdoutRedirect[0] = tokens.get(i + 1);
+                info.stdoutFile = tokens.get(i + 1);
+                i += 2;
+            } else if (t.equals("2>") && i + 1 < tokens.size()) {
+                info.stderrFile = tokens.get(i + 1);
                 i += 2;
             } else {
                 result.add(t);
                 i++;
             }
         }
-        return result;
+        return info;
     }
 
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
         PrintStream origOut = System.out;
+        PrintStream origErr = System.err;
         
         while (true) {
             System.setOut(origOut);
+            System.setErr(origErr);
             System.out.print("$ ");
             if (!scanner.hasNextLine()) break;
             
@@ -121,15 +134,17 @@ public class Main {
             List<String> rawTokens = parseArgs(input);
             if (rawTokens.isEmpty()) continue;
 
-            String[] stdoutRedirect = new String[1];
-            List<String> parts = extractRedirects(rawTokens, stdoutRedirect);
+            List<String> parts = new ArrayList<>();
+            RedirectInfo redirectInfo = extractRedirects(rawTokens, parts);
             if (parts.isEmpty()) continue;
             
             String command = parts.get(0);
             PrintStream redirectedOut = null;
+            PrintStream redirectedErr = null;
 
-            if (stdoutRedirect[0] != null) {
-                File targetFile = stdoutRedirect[0].startsWith("/") ? new File(stdoutRedirect[0]) : new File(cwd, stdoutRedirect[0]);
+            // Setup stdout redirection
+            if (redirectInfo.stdoutFile != null) {
+                File targetFile = redirectInfo.stdoutFile.startsWith("/") ? new File(redirectInfo.stdoutFile) : new File(cwd, redirectInfo.stdoutFile);
                 if (targetFile.getParentFile() != null) {
                     targetFile.getParentFile().mkdirs();
                 }
@@ -137,10 +152,21 @@ public class Main {
                 System.setOut(redirectedOut);
             }
 
+            // Setup stderr redirection
+            if (redirectInfo.stderrFile != null) {
+                File targetFile = redirectInfo.stderrFile.startsWith("/") ? new File(redirectInfo.stderrFile) : new File(cwd, redirectInfo.stderrFile);
+                if (targetFile.getParentFile() != null) {
+                    targetFile.getParentFile().mkdirs();
+                }
+                redirectedErr = new PrintStream(new FileOutputStream(targetFile, false));
+                System.setErr(redirectedErr);
+            }
+
             try {
                 if (command.equals("exit")) {
                     int code = (parts.size() > 1) ? Integer.parseInt(parts.get(1)) : 0;
                     if (redirectedOut != null) redirectedOut.close();
+                    if (redirectedErr != null) redirectedErr.close();
                     System.exit(code);
                 }
                 if (command.equals("echo")) {
@@ -178,9 +204,11 @@ public class Main {
                     if (dir.exists() && dir.isDirectory()) {
                         cwd = dir.getAbsolutePath().replace("\\", "/");
                     } else {
-                        System.setOut(origOut);
-                        System.out.println("cd: " + target + ": No such file or directory");
-                        System.setOut(redirectedOut != null ? redirectedOut : origOut);
+                        System.setErr(origErr);
+                        System.err.println("cd: " + target + ": No such file or directory");
+                        if (redirectInfo.stderrFile != null) {
+                            System.setErr(redirectedErr);
+                        }
                     }
                     continue;
                 }
@@ -196,17 +224,27 @@ public class Main {
                     ProcessBuilder pb = new ProcessBuilder(execArgs);
                     pb.directory(new File(cwd));
                     pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
-                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     
-                    if (stdoutRedirect[0] != null) {
-                        File targetFile = stdoutRedirect[0].startsWith("/") ? new File(stdoutRedirect[0]) : new File(cwd, stdoutRedirect[0]);
-                        // CRITICAL: Create parent directory for ProcessBuilder output
+                    // Redirect stdout if needed
+                    if (redirectInfo.stdoutFile != null) {
+                        File targetFile = redirectInfo.stdoutFile.startsWith("/") ? new File(redirectInfo.stdoutFile) : new File(cwd, redirectInfo.stdoutFile);
                         if (targetFile.getParentFile() != null) {
                             targetFile.getParentFile().mkdirs();
                         }
                         pb.redirectOutput(targetFile);
                     } else {
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    }
+                    
+                    // Redirect stderr if needed
+                    if (redirectInfo.stderrFile != null) {
+                        File targetFile = redirectInfo.stderrFile.startsWith("/") ? new File(redirectInfo.stderrFile) : new File(cwd, redirectInfo.stderrFile);
+                        if (targetFile.getParentFile() != null) {
+                            targetFile.getParentFile().mkdirs();
+                        }
+                        pb.redirectError(targetFile);
+                    } else {
+                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
                     
                     Process process = pb.start();
@@ -220,6 +258,10 @@ public class Main {
                 if (redirectedOut != null) {
                     redirectedOut.flush();
                     redirectedOut.close();
+                }
+                if (redirectedErr != null) {
+                    redirectedErr.flush();
+                    redirectedErr.close();
                 }
             }
         }
