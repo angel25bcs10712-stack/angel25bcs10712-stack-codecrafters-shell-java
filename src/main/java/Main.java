@@ -55,18 +55,27 @@ public class Main {
         String targetPath = args[1];
         File directory;
 
-        // Check if the path is absolute or relative
-        if (targetPath.startsWith("/")) {
+        // 1. Handle Home Directory Tilde expansion
+        if (targetPath.equals("~")) {
+            String homeDir = System.getenv("HOME");
+            if (homeDir == null) homeDir = System.getProperty("user.home");
+            directory = new File(homeDir);
+        } else if (targetPath.startsWith("~/")) {
+            String homeDir = System.getenv("HOME");
+            if (homeDir == null) homeDir = System.getProperty("user.home");
+            directory = new File(homeDir, targetPath.substring(2));
+        } 
+        // 2. Handle Absolute Paths
+        else if (targetPath.startsWith("/")) {
             directory = new File(targetPath);
-        } else {
-            // Resolve relative paths (like ., .., or subdirectories) against our tracked CWD
+        } 
+        // 3. Handle Relative Paths
+        else {
             directory = new File(currentWorkingDirectory, targetPath);
         }
 
         try {
-            // getCanonicalFile() automatically resolves and flattens '.' and '..' navigation syntax cleanly
             File canonicalDir = directory.getCanonicalFile();
-            
             if (canonicalDir.exists() && canonicalDir.isDirectory()) {
                 currentWorkingDirectory = canonicalDir.getAbsolutePath().replace("\\", "/");
             } else {
