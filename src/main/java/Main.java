@@ -15,10 +15,10 @@ public class Main {
             
             List<String> tokens = parseArgs(line);
             
-            // Handle Redirection
+            // Redirection logic
             String redirectFile = null;
             boolean append = false;
-            int fd = 1; // Default to stdout
+            int fd = 1;
 
             for (int i = 0; i < tokens.size(); i++) {
                 String t = tokens.get(i);
@@ -31,47 +31,47 @@ public class Main {
                 }
             }
 
-            // Redirect Streams
-            PrintStream origOut = System.out, origErr = System.err;
-            if (redirectFile != null) {
-                FileOutputStream fos = new FileOutputStream(redirectFile, append);
-                if (fd == 1) System.setOut(new PrintStream(fos));
-                else System.setErr(new PrintStream(fos));
-            }
-
-            try {
-                execute(tokens);
-            } finally {
-                System.setOut(origOut); System.setErr(origErr);
-            }
+            // Execute
+            execute(tokens, redirectFile, fd, append);
         }
     }
 
-    static void execute(List<String> tokens) throws Exception {
-        String cmd = tokens.get(0);
-        if (cmd.equals("exit")) System.exit(Integer.parseInt(tokens.get(1)));
-        else if (cmd.equals("echo")) System.out.println(String.join(" ", tokens.subList(1, tokens.size())));
-        else if (cmd.equals("pwd")) System.out.println(cwd);
-        else if (cmd.equals("cd")) {
-            File d = new File(tokens.get(1).equals("~") ? System.getenv("HOME") : tokens.get(1));
-            if (d.exists()) cwd = d.getAbsolutePath();
-            else System.out.println("cd: " + tokens.get(1) + ": No such file or directory");
+    static void execute(List<String> tokens, String file, int fd, boolean append) throws Exception {
+        PrintStream origOut = System.out, origErr = System.err;
+        if (file != null) {
+            FileOutputStream fos = new FileOutputStream(file, append);
+            if (fd == 1) System.setOut(new PrintStream(fos));
+            else System.setErr(new PrintStream(fos));
         }
-        else if (cmd.equals("type")) {
-            String t = tokens.get(1);
-            if (BUILTINS.contains(t)) System.out.println(t + " is a shell builtin");
-            else {
-                String p = findInPath(t);
-                if (p != null) System.out.println(t + " is " + p);
-                else System.out.println(t + ": not found");
+
+        try {
+            String cmd = tokens.get(0);
+            if (cmd.equals("exit")) System.exit(Integer.parseInt(tokens.get(1)));
+            else if (cmd.equals("echo")) System.out.println(String.join(" ", tokens.subList(1, tokens.size())));
+            else if (cmd.equals("pwd")) System.out.println(cwd);
+            else if (cmd.equals("cd")) {
+                File d = new File(tokens.get(1).equals("~") ? System.getenv("HOME") : tokens.get(1));
+                if (d.exists()) cwd = d.getAbsolutePath();
+                else System.out.println("cd: " + tokens.get(1) + ": No such file or directory");
             }
-        } else {
-            String p = findInPath(cmd);
-            if (p != null) {
-                ProcessBuilder pb = new ProcessBuilder(tokens);
-                pb.inheritIO();
-                pb.start().waitFor();
-            } else System.out.println(cmd + ": command not found");
+            else if (cmd.equals("type")) {
+                String t = tokens.get(1);
+                if (BUILTINS.contains(t)) System.out.println(t + " is a shell builtin");
+                else {
+                    String p = findInPath(t);
+                    if (p != null) System.out.println(t + " is " + p);
+                    else System.out.println(t + ": not found");
+                }
+            } else {
+                String p = findInPath(cmd);
+                if (p != null) {
+                    ProcessBuilder pb = new ProcessBuilder(tokens);
+                    pb.inheritIO();
+                    pb.start().waitFor();
+                } else System.out.println(cmd + ": command not found");
+            }
+        } finally {
+            System.setOut(origOut); System.setErr(origErr);
         }
     }
 
