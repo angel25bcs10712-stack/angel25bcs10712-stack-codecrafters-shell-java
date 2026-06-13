@@ -18,7 +18,6 @@ public class Main {
             System.setOut(originalOut);
             System.out.print("$ ");
             
-            // Fix: Check for next line cleanly to handle EOF signals from the tester
             if (!scanner.hasNextLine()) {
                 break;
             }
@@ -103,8 +102,8 @@ public class Main {
                         }
                         break;
                 }
-            } throws (Exception e) {
-                // Prevent unhandled errors from breaking the loop
+            } catch (Exception e) {
+                // Properly catch exceptions to allow the loop to continue safely
             } finally {
                 if (fileOutStream != null) {
                     fileOutStream.close();
