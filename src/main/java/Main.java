@@ -249,7 +249,7 @@ public class Main {
         if (command.startsWith("/") || command.startsWith(".")) {
             File file = command.startsWith("/") ? new File(command) : new File(currentWorkingDirectory, command);
             if (file.exists()) {
-                return command;
+                return file.getAbsolutePath().replace("\\", "/");
             }
             return null;
         }
@@ -262,10 +262,15 @@ public class Main {
             if (path.isEmpty()) continue;
             File dir = new File(path);
             if (dir.exists() && dir.isDirectory()) {
-                File file = new File(dir, command);
-                if (file.exists()) {
-                    String fullPath = path.endsWith("/") ? path + command : path + "/" + command;
-                    return fullPath.replace("\\", "/");
+                // Safeguard against path-mangling by validating exact filename match inside the directory list
+                String[] files = dir.list();
+                if (files != null) {
+                    for (String f : files) {
+                        if (f.equals(command)) {
+                            String fullPath = path.endsWith("/") ? path + command : path + "/" + command;
+                            return fullPath.replace("\\", "/");
+                        }
+                    }
                 }
             }
         }
