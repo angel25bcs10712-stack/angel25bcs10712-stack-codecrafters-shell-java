@@ -18,7 +18,6 @@ public class Main {
             System.setOut(originalOut);
             System.out.print("$ ");
             
-            // Gracefully exit the loop if the tester closes stdin (EOF)
             if (!scanner.hasNextLine()) {
                 break;
             }
@@ -105,7 +104,7 @@ public class Main {
                         break;
                 }
             } catch (Exception e) {
-                // Keep the shell alive on errors
+                // Ignore gracefully
             } finally {
                 if (fileOutStream != null) {
                     fileOutStream.close();
@@ -262,14 +261,18 @@ public class Main {
         String[] paths = pathEnv.split(":");
         for (String path : paths) {
             if (path.isEmpty()) continue;
-            File dir = new File(path);
+            
+            // Clean up backslashes in system directory paths ONLY
+            String cleanDir = path.replace("\\", "/");
+            File dir = new File(cleanDir);
+            
             if (dir.exists() && dir.isDirectory()) {
                 String[] files = dir.list();
                 if (files != null) {
                     for (String f : files) {
                         if (f.equals(command)) {
-                            String fullPath = path.endsWith("/") ? path + command : path + "/" + command;
-                            return fullPath.replace("\\", "/");
+                            // Combine cleanly without replacing characters inside the command filename itself
+                            return cleanDir.endsWith("/") ? cleanDir + command : cleanDir + "/" + command;
                         }
                     }
                 }
