@@ -254,9 +254,13 @@ public class Main {
 
         String[] paths = pathEnv.split(":");
         for (String path : paths) {
-            File file = new File(path, command);
-            if (file.exists() && file.canExecute()) {
-                return file.getAbsolutePath().replace("\\", "/");
+            File dir = new File(path);
+            if (dir.exists() && dir.isDirectory()) {
+                // Check exact file string matching inside the folder directory map
+                File file = new File(dir, command);
+                if (file.exists() && file.canExecute()) {
+                    return file.getAbsolutePath().replace("\\", "/");
+                }
             }
         }
         return null;
