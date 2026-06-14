@@ -1,5 +1,7 @@
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -47,6 +49,21 @@ public class Main {
         String stderrFile = null;
         boolean appendStdout = false;
         boolean appendStderr = false;
+
+        int pipeIndex = tokens.indexOf("|");
+        if (pipeIndex != -1) {
+            boolean background = false;
+            if (tokens.get(tokens.size() - 1).equals("&")) {
+                background = true;
+                tokens.remove(tokens.size() - 1);
+            }
+            List<String> leftTokens = tokens.subList(0, pipeIndex);
+            List<String> rightTokens = tokens.subList(pipeIndex + 1, tokens.size());
+            if (!leftTokens.isEmpty() && !rightTokens.isEmpty()) {
+                executePipeline(new ArrayList<>(leftTokens), new ArrayList<>(rightTokens), background);
+                return;
+            }
+        }
 
         for (int i = 0; i < tokens.size(); i++) {
             String token = tokens.get(i);
@@ -155,6 +172,15 @@ public class Main {
                 if (i + 1 < input.length()) {
                     current.append(input.charAt(++i));
                 }
+                continue;
+            }
+
+            if (c == '|' && !inSingleQuote && !inDoubleQuote) {
+                if (current.length() > 0) {
+                    tokens.add(current.toString());
+                    current.setLength(0);
+                }
+                tokens.add("|");
                 continue;
             }
 
@@ -445,6 +471,53 @@ public class Main {
             }
         } catch (IOException e) {
             writeCommandNotFoundError(commandArgs.get(0), stderrFile, appendStderr);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void executePipeline(List<String> leftArgs, List<String> rightArgs, boolean background) {
+        ProcessBuilder leftBuilder = new ProcessBuilder(leftArgs);
+        leftBuilder.directory(cwd.toFile());
+        leftBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
+        leftBuilder.redirectOutput(ProcessBuilder.Redirect.PIPE);
+
+        ProcessBuilder rightBuilder = new ProcessBuilder(rightArgs);
+        rightBuilder.directory(cwd.toFile());
+        rightBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
+        rightBuilder.redirectInput(ProcessBuilder.Redirect.PIPE);
+        rightBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+
+        try {
+            Process leftProcess = leftBuilder.start();
+            Process rightProcess = rightBuilder.start();
+
+            Thread pipeThread = new Thread(() -> {
+                try (InputStream in = leftProcess.getInputStream(); OutputStream out = rightProcess.getOutputStream()) {
+                    byte[] buffer = new byte[8192];
+                    int bytesRead;
+                    while ((bytesRead = in.read(buffer)) != -1) {
+                        out.write(buffer, 0, bytesRead);
+                        out.flush();
+                    }
+                } catch (IOException ignored) {
+                }
+            });
+            pipeThread.setDaemon(true);
+            pipeThread.start();
+
+            if (background) {
+                int jobNumber = allocateJobNumber();
+                addBackgroundJob(new Job(jobNumber, rightProcess, String.join(" ", leftArgs) + " | " + String.join(" ", rightArgs), " "));
+                updateJobMarkers();
+                System.out.println("[" + jobNumber + "] " + rightProcess.pid());
+            } else {
+                rightProcess.waitFor();
+                pipeThread.join();
+                leftProcess.waitFor();
+            }
+        } catch (IOException e) {
+            writeCommandNotFoundError(leftArgs.get(0), null, false);
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
         }
