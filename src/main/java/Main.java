@@ -309,15 +309,10 @@ public class Main {
             return;
         }
 
-        Job latest = backgroundJobs.get(size - 1);
-        latest.setMarker("+");
-
         if (size >= 2) {
-            Job previous = backgroundJobs.get(size - 2);
-            if (previous.jobNumber() == latest.jobNumber() - 1) {
-                previous.setMarker("-");
-            }
+            backgroundJobs.get(size - 2).setMarker("-");
         }
+        backgroundJobs.get(size - 1).setMarker("+");
     }
 
     private static String formatJobList(List<Job> jobs, boolean showMarkers) {
@@ -562,3 +557,4 @@ public class Main {
         }
     }
 }
+
