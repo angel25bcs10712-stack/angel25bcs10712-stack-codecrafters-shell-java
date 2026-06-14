@@ -221,7 +221,7 @@ public class Main {
             if (path != null) {
                 output = name + " is " + path;
             } else {
-                output = "type: " + name + ": not found";
+                output = name + ": not found";
             }
         }
 
