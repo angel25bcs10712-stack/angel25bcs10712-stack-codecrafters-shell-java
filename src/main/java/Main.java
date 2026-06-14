@@ -243,7 +243,7 @@ public class Main {
     }
 
     private static boolean isBuiltin(String name) {
-        return name.equals("cd") || name.equals("pwd") || name.equals("echo") || name.equals("type");
+        return name.equals("cd") || name.equals("pwd") || name.equals("echo") || name.equals("type") || name.equals("exit");
     }
 
     private static String findExecutableInPath(String name) {
