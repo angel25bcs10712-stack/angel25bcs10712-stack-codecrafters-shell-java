@@ -305,12 +305,11 @@ private static void updateJobMarkers() {
 
     int size = backgroundJobs.size();
 
-    if (size == 1) {
-        return;
-    }
-
     if (size >= 2) {
         backgroundJobs.get(size - 2).setMarker("-");
+    }
+
+    if (size >= 1) {
         backgroundJobs.get(size - 1).setMarker("+");
     }
 }
