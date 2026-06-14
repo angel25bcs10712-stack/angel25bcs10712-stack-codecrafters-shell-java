@@ -295,21 +295,27 @@ public class Main {
             }
         }
         backgroundJobs.removeAll(completedJobs);
+        updateJobMarkers();
         return completedJobs;
+    }
+
+    private static void updateJobMarkers() {
+        for (Job job : backgroundJobs) {
+            job.setMarker(" ");
+        }
+        if (backgroundJobs.size() >= 2) {
+            backgroundJobs.get(backgroundJobs.size() - 2).setMarker("-");
+        }
+        if (!backgroundJobs.isEmpty()) {
+            backgroundJobs.get(backgroundJobs.size() - 1).setMarker("+");
+        }
     }
 
     private static String formatJobList(List<Job> jobs, boolean showMarkers) {
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < jobs.size(); i++) {
             Job job = jobs.get(i);
-            String marker = " ";
-            if (showMarkers) {
-                if (i == jobs.size() - 1) {
-                    marker = "+";
-                } else if (i == jobs.size() - 2) {
-                    marker = "-";
-                }
-            }
+            String marker = showMarkers ? job.marker() : " ";
             String status = job.process().isAlive() ? "Running" : "Done";
             String jobCommand = job.command() + (job.process().isAlive() ? " &" : "");
             builder.append(String.format("[%d]%s  %-24s%s", job.jobNumber(), marker, status, jobCommand));
@@ -420,7 +426,8 @@ public class Main {
             Process process = processBuilder.start();
             if (background) {
                 int jobNumber = nextJobNumber++;
-                backgroundJobs.add(new Job(jobNumber, process, commandString));
+                backgroundJobs.add(new Job(jobNumber, process, commandString, " "));
+                updateJobMarkers();
                 System.out.println("[" + jobNumber + "] " + process.pid());
             } else {
                 process.waitFor();
@@ -512,11 +519,17 @@ public class Main {
         private final int jobNumber;
         private final Process process;
         private final String command;
+        private String marker;
 
         private Job(int jobNumber, Process process, String command) {
+            this(jobNumber, process, command, " ");
+        }
+
+        private Job(int jobNumber, Process process, String command, String marker) {
             this.jobNumber = jobNumber;
             this.process = process;
             this.command = command;
+            this.marker = marker;
         }
 
         private int jobNumber() {
@@ -529,6 +542,14 @@ public class Main {
 
         private String command() {
             return command;
+        }
+
+        private String marker() {
+            return marker;
+        }
+
+        private void setMarker(String marker) {
+            this.marker = marker;
         }
     }
 }
