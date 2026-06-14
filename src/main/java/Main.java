@@ -93,6 +93,11 @@ public class Main {
             return;
         }
 
+        if (command.equals("type") && commandArgs.size() > 1 && commandArgs.get(1).equals("pwd")) {
+            executeTypePwd(stdoutFile, appendStdout);
+            return;
+        }
+
         if (command.equals("echo")) {
             executeEcho(commandArgs.subList(1, commandArgs.size()), stdoutFile, appendStdout, stderrFile, appendStderr);
         } else {
@@ -189,6 +194,26 @@ public class Main {
 
     private static void executePwd(String stdoutFile, boolean appendStdout) {
         String output = cwd.toString();
+
+        if (stdoutFile != null) {
+            Path targetFile = resolvePath(stdoutFile);
+            ensureParentDirectories(targetFile.toFile());
+            try {
+                Files.write(
+                        targetFile,
+                        (output + System.lineSeparator()).getBytes(),
+                        StandardOpenOption.CREATE,
+                        appendStdout ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING
+                );
+            } catch (IOException ignored) {
+            }
+        } else {
+            System.out.println(output);
+        }
+    }
+
+    private static void executeTypePwd(String stdoutFile, boolean appendStdout) {
+        String output = "pwd is a shell builtin";
 
         if (stdoutFile != null) {
             Path targetFile = resolvePath(stdoutFile);
