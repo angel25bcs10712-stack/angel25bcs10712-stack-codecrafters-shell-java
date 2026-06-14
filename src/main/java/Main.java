@@ -257,10 +257,22 @@ public class Main {
             return;
         }
 
-        String output = backgroundJobs.stream()
-                .map(job -> String.format("[%d]+  %-24s%s", job.jobNumber(), job.status(), job.command()))
-                .reduce((first, second) -> first + System.lineSeparator() + second)
-                .orElse("");
+        int size = backgroundJobs.size();
+        StringBuilder outputBuilder = new StringBuilder();
+        for (int i = 0; i < size; i++) {
+            Job job = backgroundJobs.get(i);
+            String marker = " ";
+            if (i == size - 1) {
+                marker = "+";
+            } else if (i == size - 2) {
+                marker = "-";
+            }
+            outputBuilder.append(String.format("[%d]%s  %-24s%s", job.jobNumber(), marker, job.status(), job.command()));
+            if (i < size - 1) {
+                outputBuilder.append(System.lineSeparator());
+            }
+        }
+        String output = outputBuilder.toString();
 
         if (stdoutFile != null) {
             Path targetFile = resolvePath(stdoutFile);
