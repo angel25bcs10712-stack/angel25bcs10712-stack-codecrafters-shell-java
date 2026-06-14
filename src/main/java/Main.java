@@ -13,7 +13,6 @@ public class Main {
     private static Path cwd = Path.of(System.getProperty("user.dir"));
     private static int nextJobNumber = 1;
     private static final List<Job> backgroundJobs = new ArrayList<>();
-    private static int nextJobNumber = 1;
 
     public static void main(String[] args) {
         Scanner scanner = new Scanner(System.in);
