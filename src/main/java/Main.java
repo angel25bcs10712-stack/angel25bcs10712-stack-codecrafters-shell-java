@@ -11,7 +11,6 @@ import java.util.Scanner;
 public class Main {
 
     private static Path cwd = Path.of(System.getProperty("user.dir"));
-    private static int nextJobNumber = 1;
     private static final List<Job> backgroundJobs = new ArrayList<>();
 
     public static void main(String[] args) {
@@ -299,6 +298,14 @@ public class Main {
         return completedJobs;
     }
 
+    private static void addBackgroundJob(Job job) {
+        int index = 0;
+        while (index < backgroundJobs.size() && backgroundJobs.get(index).jobNumber() < job.jobNumber()) {
+            index++;
+        }
+        backgroundJobs.add(index, job);
+    }
+
     private static void updateJobMarkers() {
         for (Job job : backgroundJobs) {
             job.setMarker(" ");
@@ -429,8 +436,8 @@ public class Main {
         try {
             Process process = processBuilder.start();
             if (background) {
-                int jobNumber = nextJobNumber++;
-                backgroundJobs.add(new Job(jobNumber, process, commandString, " "));
+                int jobNumber = allocateJobNumber();
+                addBackgroundJob(new Job(jobNumber, process, commandString, " "));
                 updateJobMarkers();
                 System.out.println("[" + jobNumber + "] " + process.pid());
             } else {
@@ -441,6 +448,17 @@ public class Main {
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    private static int allocateJobNumber() {
+        int nextNumber = 1;
+        for (Job job : backgroundJobs) {
+            if (job.jobNumber() != nextNumber) {
+                return nextNumber;
+            }
+            nextNumber++;
+        }
+        return nextNumber;
     }
 
     private static void writeCommandNotFoundError(String command, String stderrFile, boolean appendStderr) {
