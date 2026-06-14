@@ -1,3 +1,5 @@
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -477,6 +479,62 @@ public class Main {
     }
 
     private static void executePipeline(List<String> leftArgs, List<String> rightArgs, boolean background) {
+        boolean leftBuiltin = isBuiltin(leftArgs.get(0));
+        boolean rightBuiltin = isBuiltin(rightArgs.get(0));
+
+        if (leftBuiltin && rightBuiltin) {
+            ByteArrayOutputStream leftOutput = new ByteArrayOutputStream();
+            executeBuiltinToStream(leftArgs, InputStream.nullInputStream(), leftOutput, System.err);
+            try (InputStream pipelineInput = new ByteArrayInputStream(leftOutput.toByteArray())) {
+                executeBuiltinToStream(rightArgs, pipelineInput, System.out, System.err);
+            } catch (IOException ignored) {
+            }
+            return;
+        }
+
+        if (leftBuiltin) {
+            ByteArrayOutputStream leftOutput = new ByteArrayOutputStream();
+            executeBuiltinToStream(leftArgs, InputStream.nullInputStream(), leftOutput, System.err);
+
+            if (rightBuiltin) {
+                try (InputStream pipelineInput = new ByteArrayInputStream(leftOutput.toByteArray())) {
+                    executeBuiltinToStream(rightArgs, pipelineInput, System.out, System.err);
+                } catch (IOException ignored) {
+                }
+                return;
+            }
+
+            try {
+                runExternalCommandWithInput(rightArgs, new ByteArrayInputStream(leftOutput.toByteArray()), ProcessBuilder.Redirect.INHERIT, ProcessBuilder.Redirect.INHERIT, background, String.join(" ", leftArgs) + " | " + String.join(" ", rightArgs));
+            } catch (IOException e) {
+                writeCommandNotFoundError(rightArgs.get(0), null, false);
+            }
+            return;
+        }
+
+        if (rightBuiltin) {
+            ProcessBuilder leftBuilder = new ProcessBuilder(leftArgs);
+            leftBuilder.directory(cwd.toFile());
+            leftBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
+            leftBuilder.redirectOutput(ProcessBuilder.Redirect.PIPE);
+
+            try {
+                Process leftProcess = leftBuilder.start();
+                ByteArrayOutputStream leftOutput = new ByteArrayOutputStream();
+                copyStream(leftProcess.getInputStream(), leftOutput);
+                leftProcess.waitFor();
+                try (InputStream pipelineInput = new ByteArrayInputStream(leftOutput.toByteArray())) {
+                    executeBuiltinToStream(rightArgs, pipelineInput, System.out, System.err);
+                } catch (IOException ignored) {
+                }
+            } catch (IOException e) {
+                writeCommandNotFoundError(leftArgs.get(0), null, false);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            return;
+        }
+
         ProcessBuilder leftBuilder = new ProcessBuilder(leftArgs);
         leftBuilder.directory(cwd.toFile());
         leftBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
@@ -520,6 +578,114 @@ public class Main {
             writeCommandNotFoundError(leftArgs.get(0), null, false);
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void executeBuiltinToStream(List<String> commandArgs, InputStream stdin, OutputStream stdout, OutputStream stderr) {
+        if (commandArgs.isEmpty()) {
+            return;
+        }
+
+        String command = commandArgs.get(0);
+        switch (command) {
+            case "exit" -> {
+                if (commandArgs.size() == 1) {
+                    System.exit(0);
+                }
+                if (commandArgs.size() == 2) {
+                    try {
+                        System.exit(Integer.parseInt(commandArgs.get(1)));
+                    } catch (NumberFormatException ignored) {
+                        System.exit(1);
+                    }
+                }
+                System.exit(0);
+            }
+            case "cd" -> executeCd(commandArgs);
+            case "pwd" -> executePwdToStream(stdout);
+            case "jobs" -> executeJobsToStream(stdout);
+            case "type" -> {
+                if (commandArgs.size() > 1) {
+                    executeTypeToStream(commandArgs.get(1), stdout);
+                }
+            }
+            case "echo" -> executeEchoToStream(commandArgs.subList(1, commandArgs.size()), stdout);
+            default -> writeToStream(stderr, command + ": command not found");
+        }
+    }
+
+    private static void executeEchoToStream(List<String> args, OutputStream stdout) {
+        String output = String.join(" ", args);
+        writeToStream(stdout, output);
+    }
+
+    private static void executePwdToStream(OutputStream stdout) {
+        writeToStream(stdout, cwd.toString());
+    }
+
+    private static void executeJobsToStream(OutputStream stdout) {
+        String output = formatJobList(backgroundJobs, true);
+        if (!output.isEmpty()) {
+            writeToStream(stdout, output);
+        }
+    }
+
+    private static void executeTypeToStream(String name, OutputStream stdout) {
+        String output;
+        if (isBuiltin(name)) {
+            output = name + " is a shell builtin";
+        } else {
+            String path = findExecutableInPath(name);
+            if (path != null) {
+                output = name + " is " + path;
+            } else {
+                output = name + ": not found";
+            }
+        }
+        writeToStream(stdout, output);
+    }
+
+    private static void copyStream(InputStream in, OutputStream out) throws IOException {
+        byte[] buffer = new byte[8192];
+        int bytesRead;
+        while ((bytesRead = in.read(buffer)) != -1) {
+            out.write(buffer, 0, bytesRead);
+        }
+        out.flush();
+    }
+
+    private static void runExternalCommandWithInput(List<String> commandArgs, InputStream stdin, ProcessBuilder.Redirect stdoutRedirect, ProcessBuilder.Redirect stderrRedirect, boolean background, String commandString) throws IOException {
+        ProcessBuilder processBuilder = new ProcessBuilder(commandArgs);
+        processBuilder.directory(cwd.toFile());
+        processBuilder.redirectOutput(stdoutRedirect);
+        processBuilder.redirectError(stderrRedirect);
+        processBuilder.redirectInput(ProcessBuilder.Redirect.PIPE);
+
+        Process process = processBuilder.start();
+        try (OutputStream processInput = process.getOutputStream()) {
+            copyStream(stdin, processInput);
+        } catch (IOException ignored) {
+        }
+
+        if (background) {
+            int jobNumber = allocateJobNumber();
+            addBackgroundJob(new Job(jobNumber, process, commandString, " "));
+            updateJobMarkers();
+            System.out.println("[" + jobNumber + "] " + process.pid());
+        } else {
+            try {
+                process.waitFor();
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private static void writeToStream(OutputStream output, String text) {
+        try {
+            output.write((text + System.lineSeparator()).getBytes());
+            output.flush();
+        } catch (IOException ignored) {
         }
     }
 
