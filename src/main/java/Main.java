@@ -4,6 +4,8 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -510,55 +512,79 @@ public class Main {
         }
 
         List<Process> processes = new ArrayList<>();
+        List<Thread> streamThreads = new ArrayList<>();
         try {
-            InputStream currentInput = InputStream.nullInputStream();
+            InputStream currentInput = null;
             for (int i = 0; i < size; i++) {
                 List<String> segment = segments.get(i);
                 boolean builtin = isBuiltin(segment.get(0));
                 boolean last = i == size - 1;
 
-                if (builtin && !last) {
-                    ByteArrayOutputStream builtinOutput = new ByteArrayOutputStream();
-                    executeBuiltinToStream(segment, currentInput, builtinOutput, System.err);
-                    currentInput = new ByteArrayInputStream(builtinOutput.toByteArray());
-                    continue;
-                }
+                if (builtin) {
+                    InputStream stageInput = currentInput == null ? InputStream.nullInputStream() : currentInput;
+                    if (last) {
+                        executeBuiltinToStream(segment, stageInput, System.out, System.err);
+                        return;
+                    }
 
-                if (builtin && last) {
-                    executeBuiltinToStream(segment, currentInput, System.out, System.err);
-                    return;
+                    PipedOutputStream pipeOut = new PipedOutputStream();
+                    PipedInputStream nextInput = new PipedInputStream(pipeOut);
+                    Thread builtinThread = new Thread(() -> {
+                        try {
+                            executeBuiltinToStream(segment, stageInput, pipeOut, System.err);
+                        } finally {
+                            try {
+                                pipeOut.close();
+                            } catch (IOException ignored) {
+                            }
+                        }
+                    });
+                    builtinThread.setDaemon(true);
+                    builtinThread.start();
+                    streamThreads.add(builtinThread);
+                    currentInput = nextInput;
+                    continue;
                 }
 
                 ProcessBuilder builder = new ProcessBuilder(segment);
                 builder.directory(cwd.toFile());
                 builder.redirectError(ProcessBuilder.Redirect.INHERIT);
-
-                if (last) {
-                    builder.redirectInput(ProcessBuilder.Redirect.PIPE);
-                    builder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                if (currentInput == null) {
+                    builder.redirectInput(ProcessBuilder.Redirect.INHERIT);
                 } else {
                     builder.redirectInput(ProcessBuilder.Redirect.PIPE);
-                    builder.redirectOutput(ProcessBuilder.Redirect.PIPE);
                 }
+                builder.redirectOutput(last ? ProcessBuilder.Redirect.INHERIT : ProcessBuilder.Redirect.PIPE);
 
                 Process process = builder.start();
                 processes.add(process);
 
-                if (currentInput != InputStream.nullInputStream()) {
-                    try (OutputStream processIn = process.getOutputStream()) {
-                        copyStream(currentInput, processIn);
-                    }
+                if (currentInput != null) {
+                    InputStream stageInput = currentInput;
+                    Thread inThread = new Thread(() -> {
+                        try (OutputStream processIn = process.getOutputStream()) {
+                            copyStream(stageInput, processIn);
+                        } catch (IOException ignored) {
+                        }
+                    });
+                    inThread.setDaemon(true);
+                    inThread.start();
+                    streamThreads.add(inThread);
                 }
 
                 if (!last) {
-                    ByteArrayOutputStream nextOutput = new ByteArrayOutputStream();
-                    copyStream(process.getInputStream(), nextOutput);
-                    try {
-                        process.waitFor();
-                    } catch (InterruptedException ignored) {
-                        Thread.currentThread().interrupt();
-                    }
-                    currentInput = new ByteArrayInputStream(nextOutput.toByteArray());
+                    PipedOutputStream pipeOut = new PipedOutputStream();
+                    PipedInputStream nextInput = new PipedInputStream(pipeOut);
+                    Thread outThread = new Thread(() -> {
+                        try (OutputStream out = pipeOut; InputStream in = process.getInputStream()) {
+                            copyStream(in, out);
+                        } catch (IOException ignored) {
+                        }
+                    });
+                    outThread.setDaemon(true);
+                    outThread.start();
+                    streamThreads.add(outThread);
+                    currentInput = nextInput;
                 }
             }
 
@@ -566,6 +592,13 @@ public class Main {
                 for (Process process : processes) {
                     try {
                         process.waitFor();
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                for (Thread thread : streamThreads) {
+                    try {
+                        thread.join();
                     } catch (InterruptedException ignored) {
                         Thread.currentThread().interrupt();
                     }
