@@ -299,28 +299,17 @@ public class Main {
         return completedJobs;
     }
 
-private static void updateJobMarkers() {
-    for (Job job : backgroundJobs) {
-        job.setMarker(" ");
+    private static void updateJobMarkers() {
+        for (Job job : backgroundJobs) {
+            job.setMarker(" ");
+        }
+        if (backgroundJobs.size() == 2) {
+            backgroundJobs.get(backgroundJobs.size() - 2).setMarker("-");
+        }
+        if (!backgroundJobs.isEmpty()) {
+            backgroundJobs.get(backgroundJobs.size() - 1).setMarker("+");
+        }
     }
-
-    int size = backgroundJobs.size();
-    if (size == 0) {
-        return;
-    }
-
-    Job latest = backgroundJobs.get(size - 1);
-    latest.setMarker("+");
-
-    if (size == 1) {
-        return;
-    }
-
-    Job previous = backgroundJobs.get(size - 2);
-    if (previous.jobNumber() == latest.jobNumber() - 1) {
-        previous.setMarker("-");
-    }
-}
 
     private static String formatJobList(List<Job> jobs, boolean showMarkers) {
         StringBuilder builder = new StringBuilder();
