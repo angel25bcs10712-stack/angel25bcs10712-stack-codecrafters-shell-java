@@ -79,7 +79,17 @@ public class Main {
         }
 
         String command = commandArgs.get(0);
-        if (command.equals("exit") && commandArgs.size() == 2 && commandArgs.get(1).equals("0")) {
+        if (command.equals("exit")) {
+            if (commandArgs.size() == 1) {
+                System.exit(0);
+            }
+            if (commandArgs.size() == 2) {
+                try {
+                    System.exit(Integer.parseInt(commandArgs.get(1)));
+                } catch (NumberFormatException ignored) {
+                    System.exit(1);
+                }
+            }
             System.exit(0);
         }
 
