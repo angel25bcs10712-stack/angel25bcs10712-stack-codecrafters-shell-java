@@ -303,11 +303,20 @@ public class Main {
         for (Job job : backgroundJobs) {
             job.setMarker(" ");
         }
-        if (backgroundJobs.size() == 2) {
-            backgroundJobs.get(backgroundJobs.size() - 2).setMarker("-");
+
+        int size = backgroundJobs.size();
+        if (size == 0) {
+            return;
         }
-        if (!backgroundJobs.isEmpty()) {
-            backgroundJobs.get(backgroundJobs.size() - 1).setMarker("+");
+
+        Job latest = backgroundJobs.get(size - 1);
+        latest.setMarker("+");
+
+        if (size >= 2) {
+            Job previous = backgroundJobs.get(size - 2);
+            if (previous.jobNumber() == latest.jobNumber() - 1) {
+                previous.setMarker("-");
+            }
         }
     }
 
