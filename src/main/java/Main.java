@@ -303,8 +303,12 @@ public class Main {
         for (int i = 0; i < jobs.size(); i++) {
             Job job = jobs.get(i);
             String marker = " ";
-            if (showMarkers && i == jobs.size() - 1) {
-                marker = "+";
+            if (showMarkers) {
+                if (i == jobs.size() - 1) {
+                    marker = "+";
+                } else if (i == jobs.size() - 2) {
+                    marker = "-";
+                }
             }
             String status = job.process().isAlive() ? "Running" : "Done";
             String jobCommand = job.command() + (job.process().isAlive() ? " &" : "");
