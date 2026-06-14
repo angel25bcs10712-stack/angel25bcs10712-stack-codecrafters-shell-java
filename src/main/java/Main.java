@@ -303,8 +303,8 @@ public class Main {
         for (Job job : backgroundJobs) {
             job.setMarker(" ");
         }
-        if (backgroundJobs.size() >= 2) {
-            backgroundJobs.get(backgroundJobs.size() - 2).setMarker("-");
+        if (backgroundJobs.size() == 2) {
+            backgroundJobs.get(0).setMarker("-");
         }
         if (!backgroundJobs.isEmpty()) {
             backgroundJobs.get(backgroundJobs.size() - 1).setMarker("+");
