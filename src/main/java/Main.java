@@ -93,8 +93,8 @@ public class Main {
             return;
         }
 
-        if (command.equals("type") && commandArgs.size() > 1 && commandArgs.get(1).equals("pwd")) {
-            executeTypePwd(stdoutFile, appendStdout);
+        if (command.equals("type") && commandArgs.size() > 1) {
+            executeType(commandArgs.get(1), stdoutFile, appendStdout);
             return;
         }
 
@@ -212,8 +212,18 @@ public class Main {
         }
     }
 
-    private static void executeTypePwd(String stdoutFile, boolean appendStdout) {
-        String output = "pwd is a shell builtin";
+    private static void executeType(String name, String stdoutFile, boolean appendStdout) {
+        String output;
+        if (isBuiltin(name)) {
+            output = name + " is a shell builtin";
+        } else {
+            String path = findExecutableInPath(name);
+            if (path != null) {
+                output = name + " is " + path;
+            } else {
+                output = "type: " + name + ": not found";
+            }
+        }
 
         if (stdoutFile != null) {
             Path targetFile = resolvePath(stdoutFile);
@@ -230,6 +240,39 @@ public class Main {
         } else {
             System.out.println(output);
         }
+    }
+
+    private static boolean isBuiltin(String name) {
+        return name.equals("cd") || name.equals("pwd") || name.equals("echo") || name.equals("type");
+    }
+
+    private static String findExecutableInPath(String name) {
+        if (name.contains("/") || name.contains("\\")) {
+            Path path = Path.of(name);
+            if (!path.isAbsolute()) {
+                path = cwd.resolve(path);
+            }
+            if (Files.isRegularFile(path) && Files.isExecutable(path)) {
+                return path.normalize().toString();
+            }
+            return null;
+        }
+
+        String pathEnv = System.getenv("PATH");
+        if (pathEnv == null) {
+            return null;
+        }
+
+        for (String dir : pathEnv.split(File.pathSeparator)) {
+            if (dir.isEmpty()) {
+                continue;
+            }
+            Path candidate = Path.of(dir).resolve(name);
+            if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) {
+                return candidate.normalize().toString();
+            }
+        }
+        return null;
     }
 
     private static void executeProcess(List<String> commandArgs, String stdoutFile, boolean appendStdout, String stderrFile, boolean appendStderr) {
