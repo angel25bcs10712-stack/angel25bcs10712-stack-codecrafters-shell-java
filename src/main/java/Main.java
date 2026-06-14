@@ -10,6 +10,8 @@ import java.util.Scanner;
 
 public class Main {
 
+    private static Path cwd = Path.of(System.getProperty("user.dir"));
+
     public static void main(String[] args) {
         Scanner scanner = new Scanner(System.in);
 
@@ -81,6 +83,16 @@ public class Main {
             System.exit(0);
         }
 
+        if (command.equals("cd")) {
+            executeCd(commandArgs);
+            return;
+        }
+
+        if (command.equals("pwd")) {
+            executePwd(stdoutFile, appendStdout);
+            return;
+        }
+
         if (command.equals("echo")) {
             executeEcho(commandArgs.subList(1, commandArgs.size()), stdoutFile, appendStdout, stderrFile, appendStderr);
         } else {
@@ -136,19 +148,19 @@ public class Main {
         String output = String.join(" ", args);
 
         if (stderrFile != null) {
-            ensureParentDirectories(stderrFile);
+            Path errorPath = resolvePath(stderrFile);
+            ensureParentDirectories(errorPath.toFile());
             try {
-                File file = new File(stderrFile);
                 if (appendStderr) {
                     Files.write(
-                            file.toPath(),
+                            errorPath,
                             new byte[0],
                             StandardOpenOption.CREATE,
                             StandardOpenOption.APPEND
                     );
                 } else {
                     Files.write(
-                            file.toPath(),
+                            errorPath,
                             new byte[0],
                             StandardOpenOption.CREATE,
                             StandardOpenOption.TRUNCATE_EXISTING
@@ -159,8 +171,28 @@ public class Main {
         }
 
         if (stdoutFile != null) {
-            ensureParentDirectories(stdoutFile);
-            Path targetFile = Path.of(stdoutFile);
+            Path targetFile = resolvePath(stdoutFile);
+            ensureParentDirectories(targetFile.toFile());
+            try {
+                Files.write(
+                        targetFile,
+                        (output + System.lineSeparator()).getBytes(),
+                        StandardOpenOption.CREATE,
+                        appendStdout ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING
+                );
+            } catch (IOException ignored) {
+            }
+        } else {
+            System.out.println(output);
+        }
+    }
+
+    private static void executePwd(String stdoutFile, boolean appendStdout) {
+        String output = cwd.toString();
+
+        if (stdoutFile != null) {
+            Path targetFile = resolvePath(stdoutFile);
+            ensureParentDirectories(targetFile.toFile());
             try {
                 Files.write(
                         targetFile,
@@ -177,9 +209,11 @@ public class Main {
 
     private static void executeProcess(List<String> commandArgs, String stdoutFile, boolean appendStdout, String stderrFile, boolean appendStderr) {
         ProcessBuilder processBuilder = new ProcessBuilder(commandArgs);
+        processBuilder.directory(cwd.toFile());
 
         if (stdoutFile != null) {
-            File outputFile = new File(stdoutFile);
+            Path outputPath = resolvePath(stdoutFile);
+            File outputFile = outputPath.toFile();
             ensureParentDirectories(outputFile);
             processBuilder.redirectOutput(appendStdout
                     ? ProcessBuilder.Redirect.appendTo(outputFile)
@@ -189,7 +223,8 @@ public class Main {
         }
 
         if (stderrFile != null) {
-            File errorFile = new File(stderrFile);
+            Path errorPath = resolvePath(stderrFile);
+            File errorFile = errorPath.toFile();
             ensureParentDirectories(errorFile);
             processBuilder.redirectError(appendStderr
                     ? ProcessBuilder.Redirect.appendTo(errorFile)
@@ -203,6 +238,37 @@ public class Main {
             process.waitFor();
         } catch (IOException | InterruptedException ignored) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    private static Path resolvePath(String path) {
+        Path candidate = Path.of(path);
+        if (candidate.isAbsolute()) {
+            return candidate.normalize();
+        }
+        return cwd.resolve(candidate).normalize();
+    }
+
+    private static void executeCd(List<String> commandArgs) {
+        String target = null;
+        if (commandArgs.size() > 1) {
+            target = commandArgs.get(1);
+        }
+
+        if (target == null) {
+            String home = System.getenv("HOME");
+            if (home == null || home.isBlank()) {
+                home = System.getProperty("user.home");
+            }
+            cwd = Path.of(home);
+            return;
+        }
+
+        Path targetPath = resolvePath(target);
+        if (Files.exists(targetPath) && Files.isDirectory(targetPath)) {
+            cwd = targetPath;
+        } else {
+            System.err.println("cd: " + target + ": No such file or directory");
         }
     }
 
