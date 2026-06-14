@@ -304,8 +304,29 @@ public class Main {
         try {
             Process process = processBuilder.start();
             process.waitFor();
-        } catch (IOException | InterruptedException ignored) {
+        } catch (IOException e) {
+            writeCommandNotFoundError(commandArgs.get(0), stderrFile, appendStderr);
+        } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void writeCommandNotFoundError(String command, String stderrFile, boolean appendStderr) {
+        String output = command + ": command not found";
+        if (stderrFile != null) {
+            Path errorPath = resolvePath(stderrFile);
+            ensureParentDirectories(errorPath.toFile());
+            try {
+                Files.write(
+                        errorPath,
+                        (output + System.lineSeparator()).getBytes(),
+                        StandardOpenOption.CREATE,
+                        appendStderr ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING
+                );
+            } catch (IOException ignored) {
+            }
+        } else {
+            System.err.println(output);
         }
     }
 
