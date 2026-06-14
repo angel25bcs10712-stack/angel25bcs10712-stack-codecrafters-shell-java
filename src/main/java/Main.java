@@ -12,6 +12,8 @@ public class Main {
 
     private static Path cwd = Path.of(System.getProperty("user.dir"));
     private static int nextJobNumber = 1;
+    private static final List<Job> backgroundJobs = new ArrayList<>();
+    private static int nextJobNumber = 1;
 
     public static void main(String[] args) {
         Scanner scanner = new Scanner(System.in);
@@ -127,7 +129,7 @@ public class Main {
         if (command.equals("echo")) {
             executeEcho(commandArgs.subList(1, commandArgs.size()), stdoutFile, appendStdout, stderrFile, appendStderr);
         } else {
-            executeProcess(commandArgs, stdoutFile, appendStdout, stderrFile, appendStderr, background);
+            executeProcess(commandArgs, stdoutFile, appendStdout, stderrFile, appendStderr, background, String.join(" ", commandArgs) + (background ? " &" : ""));
         }
     }
 
@@ -239,20 +241,42 @@ public class Main {
     }
 
     private static void executeJobs(String stdoutFile, boolean appendStdout) {
-        // Jobs is a registered builtin but currently has no active jobs to report.
-        // It should produce no output when there are no background jobs.
+        if (backgroundJobs.isEmpty()) {
+            if (stdoutFile != null) {
+                Path targetFile = resolvePath(stdoutFile);
+                ensureParentDirectories(targetFile.toFile());
+                try {
+                    Files.write(
+                            targetFile,
+                            new byte[0],
+                            StandardOpenOption.CREATE,
+                            appendStdout ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING
+                    );
+                } catch (IOException ignored) {
+                }
+            }
+            return;
+        }
+
+        String output = backgroundJobs.stream()
+                .map(job -> String.format("[%d]+  %-24s%s", job.jobNumber(), job.status(), job.command()))
+                .reduce((first, second) -> first + System.lineSeparator() + second)
+                .orElse("");
+
         if (stdoutFile != null) {
             Path targetFile = resolvePath(stdoutFile);
             ensureParentDirectories(targetFile.toFile());
             try {
                 Files.write(
                         targetFile,
-                        new byte[0],
+                        (output + System.lineSeparator()).getBytes(),
                         StandardOpenOption.CREATE,
                         appendStdout ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING
                 );
             } catch (IOException ignored) {
             }
+        } else {
+            System.out.println(output);
         }
     }
 
@@ -319,7 +343,7 @@ public class Main {
         return null;
     }
 
-    private static void executeProcess(List<String> commandArgs, String stdoutFile, boolean appendStdout, String stderrFile, boolean appendStderr, boolean background) {
+    private static void executeProcess(List<String> commandArgs, String stdoutFile, boolean appendStdout, String stderrFile, boolean appendStderr, boolean background, String commandString) {
         ProcessBuilder processBuilder = new ProcessBuilder(commandArgs);
         processBuilder.directory(cwd.toFile());
 
@@ -349,6 +373,7 @@ public class Main {
             Process process = processBuilder.start();
             if (background) {
                 int jobNumber = nextJobNumber++;
+                backgroundJobs.add(new Job(jobNumber, process.pid(), commandString, "Running"));
                 System.out.println("[" + jobNumber + "] " + process.pid());
             } else {
                 process.waitFor();
@@ -433,6 +458,36 @@ public class Main {
         File parent = file.getParentFile();
         if (parent != null && !parent.exists()) {
             parent.mkdirs();
+        }
+    }
+
+    private static class Job {
+        private final int jobNumber;
+        private final long pid;
+        private final String command;
+        private final String status;
+
+        private Job(int jobNumber, long pid, String command, String status) {
+            this.jobNumber = jobNumber;
+            this.pid = pid;
+            this.command = command;
+            this.status = status;
+        }
+
+        private int jobNumber() {
+            return jobNumber;
+        }
+
+        private long pid() {
+            return pid;
+        }
+
+        private String command() {
+            return command;
+        }
+
+        private String status() {
+            return status;
         }
     }
 }
