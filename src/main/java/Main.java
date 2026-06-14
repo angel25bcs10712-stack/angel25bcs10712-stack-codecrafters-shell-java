@@ -81,85 +81,53 @@ public class Main {
 
         String cmd = commandArgs.get(0);
 
-        // Built-in echo
-        if (cmd.equals("echo")) {
-            String output = String.join(" ", commandArgs.subList(1, commandArgs.size()));
+     if (cmd.equals("echo")) {
+    String output = String.join(" ", commandArgs.subList(1, commandArgs.size()));
 
-            if (stdoutFile != null) {
-                try {
-                    File file = new File(stdoutFile);
-
-                    if (file.getParentFile() != null) {
-                        file.getParentFile().mkdirs();
-                    }
-
-                    if (appendStdout) {
-                        Files.write(
-                                file.toPath(),
-                                (output + "\n").getBytes(),
-                                StandardOpenOption.CREATE,
-                                StandardOpenOption.APPEND
-                        );
-                    } else {
-                        Files.write(
-                                file.toPath(),
-                                (output + "\n").getBytes(),
-                                StandardOpenOption.CREATE,
-                                StandardOpenOption.TRUNCATE_EXISTING
-                        );
-                    }
-                } catch (IOException ignored) {
-                }
-            } else {
-                System.out.println(output);
-            }
-            return;
-        }
-
+    // Create stderr file if redirected, even though echo writes no stderr
+    if (stderrFile != null) {
         try {
-            ProcessBuilder pb = new ProcessBuilder(commandArgs);
+            File errFile = new File(stderrFile);
 
-            // stdout redirection
-            if (stdoutFile != null) {
-                File file = new File(stdoutFile);
-
-                if (file.getParentFile() != null) {
-                    file.getParentFile().mkdirs();
-                }
-
-                if (appendStdout) {
-                    pb.redirectOutput(ProcessBuilder.Redirect.appendTo(file));
-                } else {
-                    pb.redirectOutput(ProcessBuilder.Redirect.to(file));
-                }
-            } else {
-                pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+            if (errFile.getParentFile() != null) {
+                errFile.getParentFile().mkdirs();
             }
 
-            // stderr redirection
-            if (stderrFile != null) {
-                File file = new File(stderrFile);
-
-                if (file.getParentFile() != null) {
-                    file.getParentFile().mkdirs();
-                }
-
-                if (appendStderr) {
-                    pb.redirectError(ProcessBuilder.Redirect.appendTo(file));
-                } else {
-                    pb.redirectError(ProcessBuilder.Redirect.to(file));
-                }
-            } else {
-                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+            if (!errFile.exists()) {
+                errFile.createNewFile();
             }
-
-            Process process = pb.start();
-            process.waitFor();
-
-        } catch (IOException e) {
-            System.out.println(cmd + ": command not found");
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+        } catch (IOException ignored) {
         }
     }
+
+    if (stdoutFile != null) {
+        try {
+            File file = new File(stdoutFile);
+
+            if (file.getParentFile() != null) {
+                file.getParentFile().mkdirs();
+            }
+
+            if (appendStdout) {
+                Files.write(
+                        file.toPath(),
+                        (output + "\n").getBytes(),
+                        StandardOpenOption.CREATE,
+                        StandardOpenOption.APPEND
+                );
+            } else {
+                Files.write(
+                        file.toPath(),
+                        (output + "\n").getBytes(),
+                        StandardOpenOption.CREATE,
+                        StandardOpenOption.TRUNCATE_EXISTING
+                );
+            }
+        } catch (IOException ignored) {
+        }
+    } else {
+        System.out.println(output);
+    }
+
+    return;
 }
