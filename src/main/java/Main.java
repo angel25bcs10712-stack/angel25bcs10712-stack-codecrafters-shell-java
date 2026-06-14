@@ -241,21 +241,25 @@ public class Main {
     }
 
     private static void executeJobs(String stdoutFile, boolean appendStdout) {
-        List<Job> completedJobs = reapJobs();
-        StringBuilder outputBuilder = new StringBuilder();
-
-        if (!completedJobs.isEmpty()) {
-            outputBuilder.append(formatJobList(completedJobs, "Done", true));
-        }
-
-        if (!backgroundJobs.isEmpty()) {
-            if (outputBuilder.length() > 0) {
-                outputBuilder.append(System.lineSeparator());
+        if (backgroundJobs.isEmpty()) {
+            if (stdoutFile != null) {
+                Path targetFile = resolvePath(stdoutFile);
+                ensureParentDirectories(targetFile.toFile());
+                try {
+                    Files.write(
+                            targetFile,
+                            new byte[0],
+                            StandardOpenOption.CREATE,
+                            appendStdout ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING
+                    );
+                } catch (IOException ignored) {
+                }
             }
-            outputBuilder.append(formatJobList(backgroundJobs, "Running", true));
+            return;
         }
 
-        String output = outputBuilder.toString();
+        reapJobs();
+        String output = formatJobList(backgroundJobs, true);
 
         if (stdoutFile != null) {
             Path targetFile = resolvePath(stdoutFile);
@@ -294,7 +298,7 @@ public class Main {
         return completedJobs;
     }
 
-    private static String formatJobList(List<Job> jobs, String status, boolean showMarkers) {
+    private static String formatJobList(List<Job> jobs, boolean showMarkers) {
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < jobs.size(); i++) {
             Job job = jobs.get(i);
@@ -306,7 +310,8 @@ public class Main {
                     marker = "-";
                 }
             }
-            String jobCommand = job.command() + ("Running".equals(status) ? " &" : "");
+            String status = job.process().isAlive() ? "Running" : "Done";
+            String jobCommand = job.command() + (job.process().isAlive() ? " &" : "");
             builder.append(String.format("[%d]%s  %-24s%s", job.jobNumber(), marker, status, jobCommand));
             if (i < jobs.size() - 1) {
                 builder.append(System.lineSeparator());
@@ -318,7 +323,7 @@ public class Main {
     private static void reapJobOutputBeforePrompt() {
         List<Job> completedJobs = reapJobs();
         if (!completedJobs.isEmpty()) {
-            System.out.println(formatJobList(completedJobs, "Done", true));
+            System.out.println(formatJobList(completedJobs, true));
         }
     }
 
