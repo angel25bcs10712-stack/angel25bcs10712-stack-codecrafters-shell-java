@@ -103,6 +103,11 @@ public class Main {
             return;
         }
 
+        if (command.equals("jobs")) {
+            executeJobs(stdoutFile, appendStdout);
+            return;
+        }
+
         if (command.equals("type") && commandArgs.size() > 1) {
             executeType(commandArgs.get(1), stdoutFile, appendStdout);
             return;
@@ -222,6 +227,24 @@ public class Main {
         }
     }
 
+    private static void executeJobs(String stdoutFile, boolean appendStdout) {
+        // Jobs is a registered builtin but currently has no active jobs to report.
+        // It should produce no output when there are no background jobs.
+        if (stdoutFile != null) {
+            Path targetFile = resolvePath(stdoutFile);
+            ensureParentDirectories(targetFile.toFile());
+            try {
+                Files.write(
+                        targetFile,
+                        new byte[0],
+                        StandardOpenOption.CREATE,
+                        appendStdout ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING
+                );
+            } catch (IOException ignored) {
+            }
+        }
+    }
+
     private static void executeType(String name, String stdoutFile, boolean appendStdout) {
         String output;
         if (isBuiltin(name)) {
@@ -253,7 +276,7 @@ public class Main {
     }
 
     private static boolean isBuiltin(String name) {
-        return name.equals("cd") || name.equals("pwd") || name.equals("echo") || name.equals("type") || name.equals("exit");
+        return name.equals("cd") || name.equals("pwd") || name.equals("jobs") || name.equals("echo") || name.equals("type") || name.equals("exit");
     }
 
     private static String findExecutableInPath(String name) {
