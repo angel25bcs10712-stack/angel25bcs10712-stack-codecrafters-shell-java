@@ -128,7 +128,7 @@ public class Main {
         if (command.equals("echo")) {
             executeEcho(commandArgs.subList(1, commandArgs.size()), stdoutFile, appendStdout, stderrFile, appendStderr);
         } else {
-            executeProcess(commandArgs, stdoutFile, appendStdout, stderrFile, appendStderr, background, String.join(" ", commandArgs) + (background ? " &" : ""));
+            executeProcess(commandArgs, stdoutFile, appendStdout, stderrFile, appendStderr, background, String.join(" ", commandArgs));
         }
     }
 
@@ -259,20 +259,29 @@ public class Main {
 
         int size = backgroundJobs.size();
         StringBuilder outputBuilder = new StringBuilder();
+        List<Job> completedJobs = new ArrayList<>();
+
         for (int i = 0; i < size; i++) {
             Job job = backgroundJobs.get(i);
+            boolean running = job.process().isAlive();
+            if (!running) {
+                completedJobs.add(job);
+            }
             String marker = " ";
             if (i == size - 1) {
                 marker = "+";
             } else if (i == size - 2) {
                 marker = "-";
             }
-            outputBuilder.append(String.format("[%d]%s  %-24s%s", job.jobNumber(), marker, job.status(), job.command()));
+            String status = running ? "Running" : "Done";
+            String jobCommand = job.command() + (running ? " &" : "");
+            outputBuilder.append(String.format("[%d]%s  %-24s%s", job.jobNumber(), marker, status, jobCommand));
             if (i < size - 1) {
                 outputBuilder.append(System.lineSeparator());
             }
         }
         String output = outputBuilder.toString();
+        backgroundJobs.removeAll(completedJobs);
 
         if (stdoutFile != null) {
             Path targetFile = resolvePath(stdoutFile);
@@ -384,7 +393,7 @@ public class Main {
             Process process = processBuilder.start();
             if (background) {
                 int jobNumber = nextJobNumber++;
-                backgroundJobs.add(new Job(jobNumber, process.pid(), commandString, "Running"));
+                backgroundJobs.add(new Job(jobNumber, process, commandString));
                 System.out.println("[" + jobNumber + "] " + process.pid());
             } else {
                 process.waitFor();
@@ -474,31 +483,25 @@ public class Main {
 
     private static class Job {
         private final int jobNumber;
-        private final long pid;
+        private final Process process;
         private final String command;
-        private final String status;
 
-        private Job(int jobNumber, long pid, String command, String status) {
+        private Job(int jobNumber, Process process, String command) {
             this.jobNumber = jobNumber;
-            this.pid = pid;
+            this.process = process;
             this.command = command;
-            this.status = status;
         }
 
         private int jobNumber() {
             return jobNumber;
         }
 
-        private long pid() {
-            return pid;
+        private Process process() {
+            return process;
         }
 
         private String command() {
             return command;
-        }
-
-        private String status() {
-            return status;
         }
     }
 }
