@@ -697,8 +697,8 @@ public class Main {
         int bytesRead;
         while ((bytesRead = in.read(buffer)) != -1) {
             out.write(buffer, 0, bytesRead);
+            out.flush();
         }
-        out.flush();
     }
 
     private static void runExternalCommandWithInput(List<String> commandArgs, InputStream stdin, ProcessBuilder.Redirect stdoutRedirect, ProcessBuilder.Redirect stderrRedirect, boolean background, String commandString) throws IOException {
