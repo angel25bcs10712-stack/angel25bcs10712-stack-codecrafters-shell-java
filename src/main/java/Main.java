@@ -18,6 +18,7 @@ public class Main {
         Scanner scanner = new Scanner(System.in);
 
         while (true) {
+            reapJobOutputBeforePrompt();
             System.out.print("$ ");
 
             if (!scanner.hasNextLine()) {
@@ -240,63 +241,84 @@ public class Main {
     }
 
     private static void executeJobs(String stdoutFile, boolean appendStdout) {
-        if (backgroundJobs.isEmpty()) {
-            if (stdoutFile != null) {
-                Path targetFile = resolvePath(stdoutFile);
-                ensureParentDirectories(targetFile.toFile());
-                try {
+        List<Job> completedJobs = reapJobs();
+        StringBuilder outputBuilder = new StringBuilder();
+
+        if (!completedJobs.isEmpty()) {
+            outputBuilder.append(formatJobList(completedJobs, "Done", false));
+        }
+
+        if (!backgroundJobs.isEmpty()) {
+            if (outputBuilder.length() > 0) {
+                outputBuilder.append(System.lineSeparator());
+            }
+            outputBuilder.append(formatJobList(backgroundJobs, "Running", true));
+        }
+
+        String output = outputBuilder.toString();
+
+        if (stdoutFile != null) {
+            Path targetFile = resolvePath(stdoutFile);
+            ensureParentDirectories(targetFile.toFile());
+            try {
+                if (output.isEmpty()) {
                     Files.write(
                             targetFile,
                             new byte[0],
                             StandardOpenOption.CREATE,
                             appendStdout ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING
                     );
-                } catch (IOException ignored) {
+                } else {
+                    Files.write(
+                            targetFile,
+                            (output + System.lineSeparator()).getBytes(),
+                            StandardOpenOption.CREATE,
+                            appendStdout ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING
+                    );
                 }
-            }
-            return;
-        }
-
-        int size = backgroundJobs.size();
-        StringBuilder outputBuilder = new StringBuilder();
-        List<Job> completedJobs = new ArrayList<>();
-
-        for (int i = 0; i < size; i++) {
-            Job job = backgroundJobs.get(i);
-            boolean running = job.process().isAlive();
-            if (!running) {
-                completedJobs.add(job);
-            }
-            String marker = " ";
-            if (i == size - 1) {
-                marker = "+";
-            } else if (i == size - 2) {
-                marker = "-";
-            }
-            String status = running ? "Running" : "Done";
-            String jobCommand = job.command() + (running ? " &" : "");
-            outputBuilder.append(String.format("[%d]%s  %-24s%s", job.jobNumber(), marker, status, jobCommand));
-            if (i < size - 1) {
-                outputBuilder.append(System.lineSeparator());
-            }
-        }
-        String output = outputBuilder.toString();
-        backgroundJobs.removeAll(completedJobs);
-
-        if (stdoutFile != null) {
-            Path targetFile = resolvePath(stdoutFile);
-            ensureParentDirectories(targetFile.toFile());
-            try {
-                Files.write(
-                        targetFile,
-                        (output + System.lineSeparator()).getBytes(),
-                        StandardOpenOption.CREATE,
-                        appendStdout ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING
-                );
             } catch (IOException ignored) {
             }
-        } else {
+        } else if (!output.isEmpty()) {
             System.out.println(output);
+        }
+    }
+
+    private static List<Job> reapJobs() {
+        List<Job> completedJobs = new ArrayList<>();
+        for (Job job : backgroundJobs) {
+            if (!job.process().isAlive()) {
+                completedJobs.add(job);
+            }
+        }
+        backgroundJobs.removeAll(completedJobs);
+        return completedJobs;
+    }
+
+    private static String formatJobList(List<Job> jobs, String status, boolean showMarkers) {
+        StringBuilder builder = new StringBuilder();
+        for (int i = 0; i < jobs.size(); i++) {
+            Job job = jobs.get(i);
+            String marker = " ";
+            if (showMarkers) {
+                if (i == jobs.size() - 1) {
+                    marker = "+";
+                } else if (i == jobs.size() - 2) {
+                    marker = "-";
+                }
+            }
+            String jobCommand = job.command() + ("Running".equals(status) ? " &" : "");
+            builder.append(String.format("[%d]%s  %-24s%s", job.jobNumber(), marker, status, jobCommand));
+            if (i < jobs.size() - 1) {
+                builder.append(System.lineSeparator());
+            }
+        }
+        return builder.toString();
+    }
+
+    private static void reapJobOutputBeforePrompt() {
+        List<Job> completedJobs = reapJobs();
+        if (!completedJobs.isEmpty()) {
+            System.out.println(formatJobList(completedJobs, "Done", false));
         }
     }
 
