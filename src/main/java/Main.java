@@ -305,18 +305,21 @@ private static void updateJobMarkers() {
     }
 
     int size = backgroundJobs.size();
-
     if (size == 0) {
         return;
     }
 
+    Job latest = backgroundJobs.get(size - 1);
+    latest.setMarker("+");
+
     if (size == 1) {
-        backgroundJobs.get(0).setMarker("+");
         return;
     }
 
-    backgroundJobs.get(size - 2).setMarker("-");
-    backgroundJobs.get(size - 1).setMarker("+");
+    Job previous = backgroundJobs.get(size - 2);
+    if (previous.jobNumber() == latest.jobNumber() - 1) {
+        previous.setMarker("-");
+    }
 }
 
     private static String formatJobList(List<Job> jobs, boolean showMarkers) {
