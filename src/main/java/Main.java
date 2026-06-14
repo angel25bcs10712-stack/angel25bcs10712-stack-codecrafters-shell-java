@@ -242,7 +242,8 @@ public class Main {
     }
 
     private static Path resolvePath(String path) {
-        Path candidate = Path.of(path);
+        String expanded = expandHome(path);
+        Path candidate = Path.of(expanded);
         if (candidate.isAbsolute()) {
             return candidate.normalize();
         }
@@ -256,11 +257,7 @@ public class Main {
         }
 
         if (target == null) {
-            String home = System.getenv("HOME");
-            if (home == null || home.isBlank()) {
-                home = System.getProperty("user.home");
-            }
-            cwd = Path.of(home);
+            cwd = Path.of(getHomeDirectory());
             return;
         }
 
@@ -270,6 +267,24 @@ public class Main {
         } else {
             System.err.println("cd: " + target + ": No such file or directory");
         }
+    }
+
+    private static String expandHome(String path) {
+        if (path == null || path.isEmpty() || path.equals("~")) {
+            return getHomeDirectory();
+        }
+        if (path.startsWith("~/") || path.startsWith("~\\")) {
+            return getHomeDirectory() + path.substring(1);
+        }
+        return path;
+    }
+
+    private static String getHomeDirectory() {
+        String home = System.getenv("HOME");
+        if (home == null || home.isBlank()) {
+            home = System.getProperty("user.home");
+        }
+        return home;
     }
 
     private static void ensureParentDirectories(String filePath) {
