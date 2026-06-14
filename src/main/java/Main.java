@@ -258,8 +258,8 @@ public class Main {
             return;
         }
 
-        reapJobs();
         String output = formatJobList(backgroundJobs, true);
+        List<Job> completedJobs = reapJobs();
 
         if (stdoutFile != null) {
             Path targetFile = resolvePath(stdoutFile);
