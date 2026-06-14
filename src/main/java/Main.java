@@ -46,26 +46,25 @@ public class Main {
             return;
         }
 
+        boolean background = false;
+        if (tokens.get(tokens.size() - 1).equals("&")) {
+            background = true;
+            tokens.remove(tokens.size() - 1);
+        }
+
+        if (tokens.contains("|")) {
+            List<List<String>> pipelineSegments = splitPipelineSegments(tokens);
+            if (!pipelineSegments.isEmpty()) {
+                executePipeline(pipelineSegments, background);
+                return;
+            }
+        }
+
         List<String> commandArgs = new ArrayList<>();
         String stdoutFile = null;
         String stderrFile = null;
         boolean appendStdout = false;
         boolean appendStderr = false;
-
-        int pipeIndex = tokens.indexOf("|");
-        if (pipeIndex != -1) {
-            boolean background = false;
-            if (tokens.get(tokens.size() - 1).equals("&")) {
-                background = true;
-                tokens.remove(tokens.size() - 1);
-            }
-            List<String> leftTokens = tokens.subList(0, pipeIndex);
-            List<String> rightTokens = tokens.subList(pipeIndex + 1, tokens.size());
-            if (!leftTokens.isEmpty() && !rightTokens.isEmpty()) {
-                executePipeline(new ArrayList<>(leftTokens), new ArrayList<>(rightTokens), background);
-                return;
-            }
-        }
 
         for (int i = 0; i < tokens.size(); i++) {
             String token = tokens.get(i);
@@ -99,8 +98,7 @@ public class Main {
             return;
         }
 
-        boolean background = false;
-        if (commandArgs.size() > 0 && commandArgs.get(commandArgs.size() - 1).equals("&")) {
+        if (commandArgs.get(commandArgs.size() - 1).equals("&")) {
             background = true;
             commandArgs.remove(commandArgs.size() - 1);
         }
@@ -202,6 +200,28 @@ public class Main {
         }
 
         return tokens;
+    }
+
+    private static List<List<String>> splitPipelineSegments(List<String> tokens) {
+        List<List<String>> segments = new ArrayList<>();
+        List<String> current = new ArrayList<>();
+
+        for (String token : tokens) {
+            if (token.equals("|")) {
+                if (!current.isEmpty()) {
+                    segments.add(new ArrayList<>(current));
+                    current.clear();
+                }
+            } else {
+                current.add(token);
+            }
+        }
+
+        if (!current.isEmpty()) {
+            segments.add(new ArrayList<>(current));
+        }
+
+        return segments;
     }
 
     private static void executeEcho(List<String> args, String stdoutFile, boolean appendStdout, String stderrFile, boolean appendStderr) {
@@ -478,107 +498,101 @@ public class Main {
         }
     }
 
-    private static void executePipeline(List<String> leftArgs, List<String> rightArgs, boolean background) {
-        boolean leftBuiltin = isBuiltin(leftArgs.get(0));
-        boolean rightBuiltin = isBuiltin(rightArgs.get(0));
-
-        if (leftBuiltin && rightBuiltin) {
-            ByteArrayOutputStream leftOutput = new ByteArrayOutputStream();
-            executeBuiltinToStream(leftArgs, InputStream.nullInputStream(), leftOutput, System.err);
-            try (InputStream pipelineInput = new ByteArrayInputStream(leftOutput.toByteArray())) {
-                executeBuiltinToStream(rightArgs, pipelineInput, System.out, System.err);
-            } catch (IOException ignored) {
-            }
+    private static void executePipeline(List<List<String>> segments, boolean background) {
+        int size = segments.size();
+        if (size == 0) {
             return;
         }
 
-        if (leftBuiltin) {
-            ByteArrayOutputStream leftOutput = new ByteArrayOutputStream();
-            executeBuiltinToStream(leftArgs, InputStream.nullInputStream(), leftOutput, System.err);
-
-            if (rightBuiltin) {
-                try (InputStream pipelineInput = new ByteArrayInputStream(leftOutput.toByteArray())) {
-                    executeBuiltinToStream(rightArgs, pipelineInput, System.out, System.err);
-                } catch (IOException ignored) {
-                }
-                return;
-            }
-
-            try {
-                runExternalCommandWithInput(rightArgs, new ByteArrayInputStream(leftOutput.toByteArray()), ProcessBuilder.Redirect.INHERIT, ProcessBuilder.Redirect.INHERIT, background, String.join(" ", leftArgs) + " | " + String.join(" ", rightArgs));
-            } catch (IOException e) {
-                writeCommandNotFoundError(rightArgs.get(0), null, false);
-            }
+        if (size == 1) {
+            executeCommand(String.join(" ", segments.get(0)) + (background ? " &" : ""));
             return;
         }
 
-        if (rightBuiltin) {
-            ProcessBuilder leftBuilder = new ProcessBuilder(leftArgs);
-            leftBuilder.directory(cwd.toFile());
-            leftBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
-            leftBuilder.redirectOutput(ProcessBuilder.Redirect.PIPE);
-
-            try {
-                Process leftProcess = leftBuilder.start();
-                ByteArrayOutputStream leftOutput = new ByteArrayOutputStream();
-                copyStream(leftProcess.getInputStream(), leftOutput);
-                leftProcess.waitFor();
-                try (InputStream pipelineInput = new ByteArrayInputStream(leftOutput.toByteArray())) {
-                    executeBuiltinToStream(rightArgs, pipelineInput, System.out, System.err);
-                } catch (IOException ignored) {
-                }
-            } catch (IOException e) {
-                writeCommandNotFoundError(leftArgs.get(0), null, false);
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-            }
-            return;
-        }
-
-        ProcessBuilder leftBuilder = new ProcessBuilder(leftArgs);
-        leftBuilder.directory(cwd.toFile());
-        leftBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
-        leftBuilder.redirectOutput(ProcessBuilder.Redirect.PIPE);
-
-        ProcessBuilder rightBuilder = new ProcessBuilder(rightArgs);
-        rightBuilder.directory(cwd.toFile());
-        rightBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
-        rightBuilder.redirectInput(ProcessBuilder.Redirect.PIPE);
-        rightBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-
+        List<Process> processes = new ArrayList<>();
         try {
-            Process leftProcess = leftBuilder.start();
-            Process rightProcess = rightBuilder.start();
+            InputStream currentInput = InputStream.nullInputStream();
+            for (int i = 0; i < size; i++) {
+                List<String> segment = segments.get(i);
+                boolean builtin = isBuiltin(segment.get(0));
+                boolean last = i == size - 1;
 
-            Thread pipeThread = new Thread(() -> {
-                try (InputStream in = leftProcess.getInputStream(); OutputStream out = rightProcess.getOutputStream()) {
-                    byte[] buffer = new byte[8192];
-                    int bytesRead;
-                    while ((bytesRead = in.read(buffer)) != -1) {
-                        out.write(buffer, 0, bytesRead);
-                        out.flush();
-                    }
-                } catch (IOException ignored) {
+                if (builtin && !last) {
+                    ByteArrayOutputStream builtinOutput = new ByteArrayOutputStream();
+                    executeBuiltinToStream(segment, currentInput, builtinOutput, System.err);
+                    currentInput = new ByteArrayInputStream(builtinOutput.toByteArray());
+                    continue;
                 }
-            });
-            pipeThread.setDaemon(true);
-            pipeThread.start();
 
-            if (background) {
+                if (builtin && last) {
+                    executeBuiltinToStream(segment, currentInput, System.out, System.err);
+                    return;
+                }
+
+                ProcessBuilder builder = new ProcessBuilder(segment);
+                builder.directory(cwd.toFile());
+                builder.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+                if (last) {
+                    builder.redirectInput(ProcessBuilder.Redirect.PIPE);
+                    builder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                } else {
+                    builder.redirectInput(ProcessBuilder.Redirect.PIPE);
+                    builder.redirectOutput(ProcessBuilder.Redirect.PIPE);
+                }
+
+                Process process = builder.start();
+                processes.add(process);
+
+                if (currentInput != InputStream.nullInputStream()) {
+                    try (OutputStream processIn = process.getOutputStream()) {
+                        copyStream(currentInput, processIn);
+                    }
+                }
+
+                if (!last) {
+                    ByteArrayOutputStream nextOutput = new ByteArrayOutputStream();
+                    copyStream(process.getInputStream(), nextOutput);
+                    try {
+                        process.waitFor();
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    }
+                    currentInput = new ByteArrayInputStream(nextOutput.toByteArray());
+                }
+            }
+
+            if (!background) {
+                for (Process process : processes) {
+                    try {
+                        process.waitFor();
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            } else if (!processes.isEmpty()) {
+                Process lastProcess = processes.get(processes.size() - 1);
                 int jobNumber = allocateJobNumber();
-                addBackgroundJob(new Job(jobNumber, rightProcess, String.join(" ", leftArgs) + " | " + String.join(" ", rightArgs), " "));
+                addBackgroundJob(new Job(jobNumber, lastProcess, buildPipelineCommand(segments), " "));
                 updateJobMarkers();
-                System.out.println("[" + jobNumber + "] " + rightProcess.pid());
-            } else {
-                rightProcess.waitFor();
-                pipeThread.join();
-                leftProcess.waitFor();
+                System.out.println("[" + jobNumber + "] " + lastProcess.pid());
             }
         } catch (IOException e) {
-            writeCommandNotFoundError(leftArgs.get(0), null, false);
-        } catch (InterruptedException ignored) {
-            Thread.currentThread().interrupt();
+            if (!segments.isEmpty() && !segments.get(0).isEmpty()) {
+                writeCommandNotFoundError(segments.get(0).get(0), null, false);
+            }
         }
+    }
+
+    private static String buildPipelineCommand(List<List<String>> segments) {
+        StringBuilder builder = new StringBuilder();
+        for (int i = 0; i < segments.size(); i++) {
+            if (i > 0) {
+                builder.append(" | ");
+            }
+            builder.append(String.join(" ", segments.get(i)));
+        }
+        return builder.toString();
     }
 
     private static void executeBuiltinToStream(List<String> commandArgs, InputStream stdin, OutputStream stdout, OutputStream stderr) {
