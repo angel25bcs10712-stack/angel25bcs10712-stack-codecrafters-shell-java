@@ -298,19 +298,22 @@ public class Main {
         updateJobMarkers();
         return completedJobs;
     }
-
-    private static void updateJobMarkers() {
-        for (Job job : backgroundJobs) {
-            job.setMarker(" ");
-        }
-        if (backgroundJobs.size() == 2) {
-            backgroundJobs.get(0).setMarker("-");
-        }
-        if (!backgroundJobs.isEmpty()) {
-            backgroundJobs.get(backgroundJobs.size() - 1).setMarker("+");
-        }
+private static void updateJobMarkers() {
+    for (Job job : backgroundJobs) {
+        job.setMarker(" ");
     }
 
+    int size = backgroundJobs.size();
+
+    if (size == 1) {
+        return;
+    }
+
+    if (size >= 2) {
+        backgroundJobs.get(size - 2).setMarker("-");
+        backgroundJobs.get(size - 1).setMarker("+");
+    }
+}
     private static String formatJobList(List<Job> jobs, boolean showMarkers) {
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < jobs.size(); i++) {
