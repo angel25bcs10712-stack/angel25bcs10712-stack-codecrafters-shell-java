@@ -11,6 +11,7 @@ import java.util.Scanner;
 public class Main {
 
     private static Path cwd = Path.of(System.getProperty("user.dir"));
+    private static int nextJobNumber = 1;
 
     public static void main(String[] args) {
         Scanner scanner = new Scanner(System.in);
@@ -78,6 +79,16 @@ public class Main {
             return;
         }
 
+        boolean background = false;
+        if (commandArgs.size() > 0 && commandArgs.get(commandArgs.size() - 1).equals("&")) {
+            background = true;
+            commandArgs.remove(commandArgs.size() - 1);
+        }
+
+        if (commandArgs.isEmpty()) {
+            return;
+        }
+
         String command = commandArgs.get(0);
         if (command.equals("exit")) {
             if (commandArgs.size() == 1) {
@@ -116,7 +127,7 @@ public class Main {
         if (command.equals("echo")) {
             executeEcho(commandArgs.subList(1, commandArgs.size()), stdoutFile, appendStdout, stderrFile, appendStderr);
         } else {
-            executeProcess(commandArgs, stdoutFile, appendStdout, stderrFile, appendStderr);
+            executeProcess(commandArgs, stdoutFile, appendStdout, stderrFile, appendStderr, background);
         }
     }
 
@@ -308,7 +319,7 @@ public class Main {
         return null;
     }
 
-    private static void executeProcess(List<String> commandArgs, String stdoutFile, boolean appendStdout, String stderrFile, boolean appendStderr) {
+    private static void executeProcess(List<String> commandArgs, String stdoutFile, boolean appendStdout, String stderrFile, boolean appendStderr, boolean background) {
         ProcessBuilder processBuilder = new ProcessBuilder(commandArgs);
         processBuilder.directory(cwd.toFile());
 
@@ -336,7 +347,12 @@ public class Main {
 
         try {
             Process process = processBuilder.start();
-            process.waitFor();
+            if (background) {
+                int jobNumber = nextJobNumber++;
+                System.out.println("[" + jobNumber + "] " + process.pid());
+            } else {
+                process.waitFor();
+            }
         } catch (IOException e) {
             writeCommandNotFoundError(commandArgs.get(0), stderrFile, appendStderr);
         } catch (InterruptedException ignored) {
