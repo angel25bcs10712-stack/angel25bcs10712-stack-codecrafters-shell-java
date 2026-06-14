@@ -245,7 +245,7 @@ public class Main {
         StringBuilder outputBuilder = new StringBuilder();
 
         if (!completedJobs.isEmpty()) {
-            outputBuilder.append(formatJobList(completedJobs, "Done", false));
+            outputBuilder.append(formatJobList(completedJobs, "Done", true));
         }
 
         if (!backgroundJobs.isEmpty()) {
@@ -318,7 +318,7 @@ public class Main {
     private static void reapJobOutputBeforePrompt() {
         List<Job> completedJobs = reapJobs();
         if (!completedJobs.isEmpty()) {
-            System.out.println(formatJobList(completedJobs, "Done", false));
+            System.out.println(formatJobList(completedJobs, "Done", true));
         }
     }
 
