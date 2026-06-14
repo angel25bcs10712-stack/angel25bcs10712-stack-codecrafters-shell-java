@@ -298,6 +298,7 @@ public class Main {
         updateJobMarkers();
         return completedJobs;
     }
+
 private static void updateJobMarkers() {
     for (Job job : backgroundJobs) {
         job.setMarker(" ");
@@ -305,14 +306,19 @@ private static void updateJobMarkers() {
 
     int size = backgroundJobs.size();
 
-    if (size >= 2) {
-        backgroundJobs.get(size - 2).setMarker("-");
+    if (size == 0) {
+        return;
     }
 
-    if (size >= 1) {
-        backgroundJobs.get(size - 1).setMarker("+");
+    if (size == 1) {
+        backgroundJobs.get(0).setMarker("+");
+        return;
     }
+
+    backgroundJobs.get(size - 2).setMarker("-");
+    backgroundJobs.get(size - 1).setMarker("+");
 }
+
     private static String formatJobList(List<Job> jobs, boolean showMarkers) {
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < jobs.size(); i++) {
